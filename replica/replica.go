@@ -280,13 +280,6 @@ type Config struct {
 	Mode Mode
 	// Credentials yields the token the replica pulls with; required.
 	Credentials CredentialSource
-	// AuthToken is a static token for a ReadWrite replica, accepted for a
-	// caller that names neither Mode nor Credentials: such a Config opens
-	// ReadWrite under StaticCredential(AuthToken). Setting it beside Mode or
-	// Credentials is refused.
-	//
-	// Deprecated: set Mode: ReadWrite and Credentials: StaticCredential(token).
-	AuthToken string
 	// Scope is the scope database the replica must hold; zero for a whole
 	// database.
 	Scope Scope
@@ -402,10 +395,6 @@ func Open(ctx context.Context, cfg Config) (*Replica, error) {
 	if !Supported {
 		return nil, ErrReplicaNeedsCGO
 	}
-	cfg, err := cfg.withStaticToken()
-	if err != nil {
-		return nil, err
-	}
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
@@ -470,23 +459,6 @@ func Open(ctx context.Context, cfg Config) (*Replica, error) {
 	go r.loop()
 	return r, nil
 }
-
-// withStaticToken turns a Config that sets only AuthToken into the spec it
-// stands for: Mode ReadWrite and StaticCredential(AuthToken).
-func (c Config) withStaticToken() (Config, error) {
-	if c.AuthToken == "" {
-		return c, nil
-	}
-	if c.Mode != 0 || c.Credentials != nil {
-		return c, errMixedToken
-	}
-	c.Mode, c.Credentials = ReadWrite, StaticCredential(c.AuthToken)
-	return c, nil
-}
-
-// errMixedToken refuses a Config that sets AuthToken beside Mode or
-// Credentials, which would leave two answers to which token it pulls with.
-var errMixedToken = errors.New("tursoraft/replica: AuthToken is set beside Mode or Credentials")
 
 func (c Config) validate() error {
 	if c.Path == "" || !filepath.IsAbs(c.Path) {

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -276,38 +277,10 @@ func TestReadOnlyPoolProvesTheGate(t *testing.T) {
 	}
 }
 
-// A Config that sets only AuthToken opens ReadWrite under that static token;
-// one that sets it beside Mode or Credentials is refused before the engine.
-func TestAuthTokenAloneOpensReadWrite(t *testing.T) {
-	var tokens []string
-	saved := openNative
-	openNative = func(cfg Config, token string) (native, error) {
-		tokens = append(tokens, token)
-		c, err := libsql.NewLocalConnector(cfg.Path)
-		if err != nil {
-			return nil, err
-		}
-		return fileEngine{Connector: c, closed: &atomic.Bool{}}, nil
-	}
-	t.Cleanup(func() { openNative = saved })
-	r, err := openCatching(Config{Path: filepath.Join(t.TempDir(), "r.db"), URL: "http://127.0.0.1:1", AuthToken: "db-token", Key: make([]byte, 32), OpenTimeout: time.Second})
-	if err != nil {
-		t.Fatalf("a Config with only AuthToken: err = %v", err)
-	}
-	mode := r.cfg.Mode
-	r.Close()
-	if mode != ReadWrite || len(tokens) != 1 || tokens[0] != "db-token" {
-		t.Errorf("opened with mode %v and tokens %q, want ReadWrite under db-token", mode, tokens)
-	}
-	for _, cfg := range []Config{
-		{Path: filepath.Join(t.TempDir(), "m.db"), URL: "http://127.0.0.1:1", AuthToken: "a", Mode: ReadWrite, Key: make([]byte, 32)},
-		{Path: filepath.Join(t.TempDir(), "c.db"), URL: "http://127.0.0.1:1", AuthToken: "a", Credentials: StaticCredential("b"), Key: make([]byte, 32)},
-	} {
-		if _, err := openCatching(cfg); !errors.Is(err, errMixedToken) {
-			t.Errorf("AuthToken beside Mode or Credentials: err = %v, want errMixedToken", err)
-		}
-	}
-	if len(tokens) != 1 {
-		t.Errorf("the engine opened %d times, want once", len(tokens))
+// Config has no shortcut that opens a replica without naming its mode and
+// credential source: a static token is StaticCredential under Mode ReadWrite.
+func TestConfigNamesItsModeAndCredentials(t *testing.T) {
+	if f, ok := reflect.TypeOf(Config{}).FieldByName("AuthToken"); ok {
+		t.Fatalf("Config keeps %s %s, which opens ReadWrite with no Mode or Credentials", f.Name, f.Type)
 	}
 }
