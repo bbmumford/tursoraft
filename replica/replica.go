@@ -104,9 +104,10 @@ const (
 
 // Errors.
 var (
-	// ErrReplicaNeedsCGO is what Open returns in a build without cgo: the
-	// replica engine is a C library.
-	ErrReplicaNeedsCGO = errors.New("tursoraft/replica: an embedded replica needs a cgo build")
+	// ErrReplicaNeedsCGO is what Open returns in a build without cgo for a
+	// target go-libsql embeds no libSQL shared library for: the replica engine
+	// is libSQL's C library.
+	ErrReplicaNeedsCGO = errors.New("tursoraft/replica: an embedded replica needs a cgo build or a target with libSQL's shared library")
 	// ErrKeyLength means the key is not exactly 32 bytes.
 	ErrKeyLength = errors.New("tursoraft/replica: key must be exactly 32 bytes")
 	// ErrNoURL means Config has no primary URL.

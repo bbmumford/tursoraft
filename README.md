@@ -30,7 +30,7 @@ boot.
 | Package | What it is |
 |---|---|
 | `manager` | `NewManager`, `Database`, `Job`, `Leader`, `Sync`, `SyncOnMiss`, `SyncStats`, `Health`, `Shutdown`, and the deprecated `IsLeader` |
-| `replica` | One encrypted embedded replica from its spec (`Config`: mode, credential source, scope, key): the token check, open with retry, plaintext checks before and after the open, the read-only pool, sync loop, stats (cgo; a stub without) |
+| `replica` | One encrypted embedded replica from its spec (`Config`: mode, credential source, scope, key): the token check, open with retry, plaintext checks before and after the open, the read-only pool, sync loop, stats (cgo, or cgo off on darwin and linux amd64/arm64 through go-libsql's shared library; a stub elsewhere) |
 | `localdb` | One encrypted tursogo file through policypool |
 | `fence` | `Fence.Tx`: epoch-fenced write transactions |
 | `mesh`, `mesh/meshtest` | The transport contract Raft runs over, and test meshes |
@@ -83,7 +83,8 @@ a token (a database's own token, else the group's); a group, database or job
 name outside `^[a-z0-9][a-z0-9_-]*$`; a raft block over other than one shared
 database, with no voters, or with `bootstrapExpect` outside `1..voterCount`; a
 raft block with no mesh; a voter whose state is not under `VolumeDir`; and, in
-a build without cgo, any shared group (`ErrReplicaNeedsCGO`).
+a build without cgo for a target go-libsql embeds no shared library for, any
+shared group (`ErrReplicaNeedsCGO`).
 
 Voter and job-host names are the service names `mesh.Mesh.LocalService`
 reports (loom's node `ServiceName`), not domains. A process whose service is
@@ -217,7 +218,8 @@ the old cluster adopts the new ID (from `Manager.Health`).
 
 ## Building and testing
 
-Shared groups need cgo (go-libsql is a C library). go-libsql and policypool
+Shared groups need cgo, or a cgo-free build on darwin or linux (amd64, arm64),
+where go-libsql loads libSQL's shared library. go-libsql and policypool
 resolve through `replace` directives to sibling checkouts; workspaces that
 use tursoraft carry the same lines in their `go.work`.
 
@@ -292,10 +294,12 @@ Importers in the ORBTR estate:
 
 ## Platforms and build
 
-Shared databases need cgo, because go-libsql is a C library: `fence`,
-`connectors` and `cmd/tursoraft-admin` build only with cgo, and in a build
-without it `replica.Supported` is false and opening a replica returns
-`ErrReplicaNeedsCGO`, so a cgo-free build compiles and opens local files only. `sqldtest` builds on Unix systems. The module's `go` directive is
+Shared databases need go-libsql's engine: with cgo it links libSQL's static
+library, and with cgo off on darwin and linux (amd64, arm64) it loads libSQL's
+shared library. `fence`, `connectors` and `cmd/tursoraft-admin` build on
+those targets either way; on any other target a cgo-free build has
+`replica.Supported` false and opening a replica returns
+`ErrReplicaNeedsCGO`, so it compiles and opens local files only. `sqldtest` builds on Unix systems. The module's `go` directive is
 1.25.0.
 
 ## Licence
