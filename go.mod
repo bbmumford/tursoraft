@@ -1,10 +1,11 @@
 module github.com/bbmumford/tursoraft
 
-go 1.25.0
+go 1.27.4
 
 require (
-	github.com/bbmumford/go-libsql v0.0.0
-	github.com/bbmumford/policypool v0.0.0
+	github.com/bbmumford/filekind v0.2.0
+	github.com/bbmumford/go-libsql v0.1.0
+	github.com/bbmumford/policypool v0.2.0
 	github.com/hashicorp/go-hclog v1.6.2
 	github.com/hashicorp/raft v1.7.3
 	github.com/hashicorp/raft-boltdb/v2 v2.3.1
@@ -16,9 +17,8 @@ require (
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.0 // indirect
 	github.com/armon/go-metrics v0.4.1 // indirect
-	github.com/bbmumford/filekind v0.0.0 // indirect
 	github.com/boltdb/bolt v1.3.1 // indirect
-	github.com/ebitengine/purego v0.9.1 // indirect
+	github.com/ebitengine/purego v0.10.0 // indirect
 	github.com/fatih/color v1.13.0 // indirect
 	github.com/hashicorp/go-immutable-radix v1.0.0 // indirect
 	github.com/hashicorp/go-metrics v0.5.4 // indirect
@@ -33,9 +33,3 @@ require (
 	golang.org/x/exp v0.0.0-20240325151524-a685a6edb6d8 // indirect
 	golang.org/x/sys v0.44.0 // indirect
 )
-
-replace github.com/bbmumford/go-libsql => ../go-libsql
-
-replace github.com/bbmumford/policypool => ../policypool
-
-replace github.com/bbmumford/filekind => ../filekind
