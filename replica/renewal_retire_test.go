@@ -12,14 +12,26 @@ import (
 )
 
 // closeWatchingEngine is the fake engine with a hook its Close runs first.
+// The hook is set by the test goroutine while the replica's loop may already
+// be renewing, and Close runs on that loop, so mu orders the two.
 type closeWatchingEngine struct {
 	*fakeEngine
+	mu      sync.Mutex
 	onClose func()
 }
 
+func (e *closeWatchingEngine) setOnClose(f func()) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.onClose = f
+}
+
 func (e *closeWatchingEngine) Close() error {
-	if e.onClose != nil {
-		e.onClose()
+	e.mu.Lock()
+	hook := e.onClose
+	e.mu.Unlock()
+	if hook != nil {
+		hook()
 	}
 	return e.fakeEngine.Close()
 }
@@ -60,7 +72,7 @@ func TestRenewalRetiresTheOldConnectionsBeforeClosingTheEngine(t *testing.T) {
 	}
 	validAtClose := make(chan bool, 1)
 	mu.Lock()
-	opened[0].onClose = func() { validAtClose <- first.IsValid() }
+	opened[0].setOnClose(func() { validAtClose <- first.IsValid() })
 	mu.Unlock()
 	select {
 	case valid := <-validAtClose:
