@@ -3,6 +3,7 @@ package cluster
 import (
 	"context"
 	"errors"
+	"net"
 	"testing"
 	"time"
 
@@ -16,8 +17,16 @@ func runHandshake(t *testing.T, clientKeys, serverKeys [][]byte, clientID, serve
 	t.Helper()
 	hub := meshtest.NewHub()
 	a, b := hub.Node("n-a", svcAI), hub.Node("n-b", svcAI)
-	defer a.Close()
-	defer b.Close()
+	defer func() {
+		if err := a.Close(); err != nil {
+			t.Errorf("a.Close: %v", err)
+		}
+	}()
+	defer func() {
+		if err := b.Close(); err != nil {
+			t.Errorf("b.Close: %v", err)
+		}
+	}()
 	member := func(keys [][]byte) [][]byte {
 		var out [][]byte
 		for _, k := range keys {
@@ -43,7 +52,9 @@ func runHandshake(t *testing.T, clientKeys, serverKeys [][]byte, clientID, serve
 			return
 		}
 		err = server.server(c, time.Now().Add(2*time.Second))
-		c.Close()
+		if err := c.Close(); err != nil {
+			t.Errorf("c.Close: %v", err)
+		}
 		done <- err
 	}()
 	c, err := a.Dial(context.Background(), "n-b", "k")
@@ -51,7 +62,9 @@ func runHandshake(t *testing.T, clientKeys, serverKeys [][]byte, clientID, serve
 		t.Fatal(err)
 	}
 	_, clientErr = client.client(c, time.Now().Add(2*time.Second))
-	c.Close()
+	if err := c.Close(); err != nil {
+		t.Fatalf("c.Close: %v", err)
+	}
 	return clientErr, <-done
 }
 
@@ -133,5 +146,33 @@ func TestProofBindsThePairAndTheNonces(t *testing.T) {
 	b, _ := MemberKey(testKey(), "sessions/orbtr-sessions")
 	if string(a) == string(b) {
 		t.Error("two clusters derived the same member key")
+	}
+}
+
+var errDeadlineRefused = errors.New("deadline refused")
+
+// deadlineRefused is a stream from n-b that refuses every deadline.
+type deadlineRefused struct{ net.Conn }
+
+func (deadlineRefused) RemoteID() string { return "n-b" }
+
+func (deadlineRefused) SetDeadline(time.Time) error { return errDeadlineRefused }
+
+// A stream that refuses the handshake's deadline fails the member proof on
+// both sides with that refusal, before either side reads or writes, so no
+// proof runs without its bound.
+func TestProofFailsWhenTheStreamRefusesItsDeadline(t *testing.T) {
+	near, far := net.Pipe()
+	if err := far.Close(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = near.Close() }() // the pipe's far end is already closed
+	c := deadlineRefused{near}
+	h := handshake{cluster: "control/orbtr-control", local: "n-a", standing: func() standing { return standing{} }}
+	if _, err := h.client(c, time.Now().Add(time.Second)); !errors.Is(err, errDeadlineRefused) {
+		t.Errorf("client: %v, want the stream's deadline refusal", err)
+	}
+	if err := h.server(c, time.Now().Add(time.Second)); !errors.Is(err, errDeadlineRefused) {
+		t.Errorf("server: %v, want the stream's deadline refusal", err)
 	}
 }

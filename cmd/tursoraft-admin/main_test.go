@@ -23,6 +23,9 @@ type fakePlatform struct {
 	lastReq string
 }
 
+// ServeHTTP answers as the platform API does. A response the fake cannot write
+// fails the command's call to it, which every test checks, so the writes'
+// results are not read here.
 func (p *fakePlatform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -30,7 +33,7 @@ func (p *fakePlatform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.lastReq = r.Method + " " + r.URL.RequestURI()
 	if p.status != 0 {
 		w.WriteHeader(p.status)
-		io.WriteString(w, p.body)
+		_, _ = io.WriteString(w, p.body)
 		return
 	}
 	switch {
@@ -39,19 +42,22 @@ func (p *fakePlatform) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d, ok := p.dbs[name]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
-			io.WriteString(w, `{"error":"database not found"}`)
+			_, _ = io.WriteString(w, `{"error":"database not found"}`)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"database": map[string]string{"Name": name, "Hostname": d["Hostname"], "group": d["group"]}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"database": map[string]string{"Name": name, "Hostname": d["Hostname"], "group": d["group"]}})
 	case r.Method == http.MethodPost && r.URL.Path == "/v1/organizations/orbtr/databases":
 		var req struct{ Name, Group string }
-		json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		host := req.Name + "-orbtr.turso.io"
 		p.dbs[req.Name] = map[string]string{"Hostname": host, "group": req.Group}
 		p.created = append(p.created, req.Name)
-		json.NewEncoder(w).Encode(map[string]any{"database": map[string]string{"Name": req.Name, "Hostname": host}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"database": map[string]string{"Name": req.Name, "Hostname": host}})
 	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/auth/tokens"):
-		json.NewEncoder(w).Encode(map[string]string{"jwt": "minted-for-" + strings.Split(r.URL.Path, "/")[5]})
+		_ = json.NewEncoder(w).Encode(map[string]string{"jwt": "minted-for-" + strings.Split(r.URL.Path, "/")[5]})
 	default:
 		w.WriteHeader(http.StatusTeapot)
 	}
@@ -95,6 +101,30 @@ func TestEnsureCreatesInTheGroup(t *testing.T) {
 	}
 	if p.auth != "Bearer org-token" {
 		t.Errorf("authorization %q", p.auth)
+	}
+}
+
+// brokenWriter refuses every write, as a closed pipe on stdout does.
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+// A command whose result cannot be written to stdout exits 1 and says so on
+// stderr, so a caller never reads an exit 0 that delivered no url or token.
+func TestAResultThatCannotBeWrittenFailsTheCommand(t *testing.T) {
+	p := &fakePlatform{dbs: map[string]map[string]string{}}
+	srv := httptest.NewServer(p)
+	defer srv.Close()
+	env := map[string]string{"TURSO_API_TOKEN": "org-token", "TURSO_API_BASE_URL": srv.URL}
+	for _, args := range [][]string{
+		{"ensure", "-org", "orbtr", "-group", "control", "-db", "orbtr-control"},
+		{"token", "-org", "orbtr", "-db", "orbtr-sessions"},
+	} {
+		var errOut bytes.Buffer
+		code := run(context.Background(), args, func(k string) string { return env[k] }, brokenWriter{}, &errOut)
+		if code != 1 || !strings.Contains(errOut.String(), "write the") {
+			t.Errorf("%s with stdout refusing writes: exit %d, stderr %q; want exit 1 naming the write", args[0], code, errOut.String())
+		}
 	}
 }
 
@@ -149,8 +179,12 @@ func TestFenceAdoptNeedsConfirmation(t *testing.T) {
 	var auth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = r.Header.Get("Authorization")
-		json.NewDecoder(r.Body).Decode(&got)
-		io.WriteString(w, `{"results":[{"type":"ok","response":{"type":"execute","result":{"affected_row_count":3}}},{"type":"ok","response":{"type":"close"}}]}`)
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("json.NewDecoder(r.Body).Decode: %v", err)
+		}
+		if _, err := io.WriteString(w, `{"results":[{"type":"ok","response":{"type":"execute","result":{"affected_row_count":3}}},{"type":"ok","response":{"type":"close"}}]}`); err != nil {
+			t.Errorf("io.WriteString: %v", err)
+		}
 	}))
 	defer srv.Close()
 	code, _, errOut := admin(t, srv, "fence-adopt", "-url", srv.URL, "-cluster", "new-id")

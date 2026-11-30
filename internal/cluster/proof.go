@@ -174,8 +174,12 @@ func (h handshake) client(c mesh.Conn, deadline time.Time) (standing, error) {
 	if remote == "" || remote == h.local {
 		return standing{}, fmt.Errorf("%w: unusable remote id %q", ErrProofFailed, remote)
 	}
-	c.SetDeadline(deadline)
-	defer c.SetDeadline(time.Time{})
+	if err := c.SetDeadline(deadline); err != nil {
+		return standing{}, err
+	}
+	// A stream that cannot clear its deadline fails its next read or write
+	// once the deadline passes, which raft sees as a broken stream.
+	defer func() { _ = c.SetDeadline(time.Time{}) }()
 	mine := make([]byte, nonceLen)
 	rand.Read(mine)
 	if _, err := c.Write(mine); err != nil {
@@ -210,8 +214,10 @@ func (h handshake) server(c mesh.Conn, deadline time.Time) error {
 	if remote == "" || remote == h.local {
 		return fmt.Errorf("%w: unusable remote id %q", ErrProofFailed, remote)
 	}
-	c.SetDeadline(deadline)
-	defer c.SetDeadline(time.Time{})
+	if err := c.SetDeadline(deadline); err != nil {
+		return err
+	}
+	defer func() { _ = c.SetDeadline(time.Time{}) }()
 	theirs := make([]byte, nonceLen)
 	if _, err := io.ReadFull(c, theirs); err != nil {
 		return err

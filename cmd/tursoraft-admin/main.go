@@ -38,9 +38,12 @@ func main() {
 }
 
 // run is main with its inputs and outputs passed in. It returns the exit code.
+// A command whose result cannot be written to stdout fails with exit 1, so a
+// caller never reads an exit 0 that delivered no url, token or count. A line
+// stderr cannot take is dropped: the exit code already reports the failure.
 func run(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: tursoraft-admin ensure|token|fence-adopt [flags]")
+		_, _ = fmt.Fprintln(stderr, "usage: tursoraft-admin ensure|token|fence-adopt [flags]")
 		return 2
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -60,7 +63,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		return 2
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "tursoraft-admin:", err)
+		_, _ = fmt.Fprintln(stderr, "tursoraft-admin:", err)
 		return 1
 	}
 	return 0
@@ -102,7 +105,9 @@ func ensure(ctx context.Context, args []string, getenv func(string) string, stdo
 	if created {
 		verb = "created"
 	}
-	fmt.Fprintf(stdout, "%s %s in group %s\nurl: %s\n", *db, verb, *group, d.URL())
+	if _, err := fmt.Fprintf(stdout, "%s %s in group %s\nurl: %s\n", *db, verb, *group, d.URL()); err != nil {
+		return fmt.Errorf("write the result: %w", err)
+	}
 	return nil
 }
 
@@ -127,7 +132,9 @@ func token(ctx context.Context, args []string, getenv func(string) string, stdou
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(stdout, jwt)
+	if _, err := fmt.Fprintln(stdout, jwt); err != nil {
+		return fmt.Errorf("write the token: %w", err)
+	}
 	return nil
 }
 
@@ -150,6 +157,8 @@ func fenceAdopt(ctx context.Context, args []string, getenv func(string) string, 
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "adopted cluster %s on %d fence rows\n", *cluster, n)
+	if _, err := fmt.Fprintf(stdout, "adopted cluster %s on %d fence rows\n", *cluster, n); err != nil {
+		return fmt.Errorf("write the result: %w", err)
+	}
 	return nil
 }
