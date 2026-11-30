@@ -21,7 +21,7 @@ func TestLeaderKillReassignsTheJobWithinFiveSeconds(t *testing.T) {
 	}
 	l := e.leader(20 * time.Second)
 	e.register(l, "sweep")
-	eventually(t, 10*time.Second, "the leader holding the job", func() bool {
+	e.eventually(10*time.Second, "the leader holding the job", func() bool {
 		h := e.holders("sweep")
 		return len(h) == 1 && h[0] == l.id
 	})
@@ -38,7 +38,7 @@ func TestLeaderKillReassignsTheJobWithinFiveSeconds(t *testing.T) {
 	}
 	killed := time.Now()
 	e.kill(l)
-	eventually(t, 10*time.Second, "the job held by a survivor", func() bool {
+	e.eventually(10*time.Second, "the job held by a survivor", func() bool {
 		return len(e.holders("sweep")) == 1
 	})
 	took := time.Since(killed)
@@ -64,7 +64,7 @@ func TestPartitionedHolderStopsAndTheMajorityReassigns(t *testing.T) {
 	for _, id := range []string{"a1", "a2", "a3", "a4", "a5"} {
 		e.register(e.start(id, svcAI), "sweep")
 	}
-	eventually(t, 20*time.Second, "one holder", func() bool { return len(e.holders("sweep")) == 1 })
+	e.eventually(20*time.Second, "one holder", func() bool { return len(e.holders("sweep")) == 1 })
 	holderID := e.holders("sweep")[0]
 	var holder *node
 	for _, n := range e.live() {
@@ -74,13 +74,13 @@ func TestPartitionedHolderStopsAndTheMajorityReassigns(t *testing.T) {
 	}
 	before, _ := holder.c.fsm.assignment("sweep")
 	e.hub.Isolate(holderID)
-	eventually(t, 10*time.Second, "the isolated holder to stop its job", func() bool {
+	e.eventually(10*time.Second, "the isolated holder to stop its job", func() bool {
 		holder.c.mu.Lock()
 		j := holder.c.jobs["sweep"]
 		holder.c.mu.Unlock()
 		return !j.Held()
 	})
-	eventually(t, 10*time.Second, "the majority to reassign", func() bool {
+	e.eventually(10*time.Second, "the majority to reassign", func() bool {
 		h := e.holders("sweep")
 		return len(h) == 1 && h[0] != holderID
 	})
@@ -109,7 +109,7 @@ func TestDeadVoterRemovedOnlyForACaughtUpReplacement(t *testing.T) {
 	for _, id := range []string{"a1", "a2", "a3"} {
 		e.start(id, svcAI)
 	}
-	eventually(t, 20*time.Second, "three voters", func() bool {
+	e.eventually(20*time.Second, "three voters", func() bool {
 		v, _ := e.config(10 * time.Second)
 		return len(v) == 3
 	})
@@ -126,7 +126,7 @@ func TestDeadVoterRemovedOnlyForACaughtUpReplacement(t *testing.T) {
 		t.Fatalf("the dead voter was removed with no replacement: voters %v", v)
 	}
 	e.start("a4", svcAI)
-	eventually(t, 15*time.Second, "a4 to replace the dead voter", func() bool {
+	e.eventually(15*time.Second, "a4 to replace the dead voter", func() bool {
 		v, _ := e.config(5 * time.Second)
 		return len(v) == 3 && contains(v, "a4") && !contains(v, victim.id)
 	})

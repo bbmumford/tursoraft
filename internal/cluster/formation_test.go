@@ -22,7 +22,7 @@ func formControl(t *testing.T) *env {
 		n := e.start(id, svcAPI)
 		e.register(n, "projector")
 	}
-	eventually(t, 20*time.Second, "five voters and three non-voters", func() bool {
+	e.eventually(20*time.Second, "five voters and three non-voters", func() bool {
 		v, nv := e.config(10 * time.Second)
 		return len(v) == 5 && len(nv) == 3
 	})
@@ -51,7 +51,7 @@ func TestControlClusterForms(t *testing.T) {
 		t.Errorf("non-voters %v: want exactly one voter-eligible standby", nonvoters)
 	}
 	var id string
-	eventually(t, 10*time.Second, "one cluster id everywhere", func() bool {
+	e.eventually(10*time.Second, "one cluster id everywhere", func() bool {
 		id = ""
 		for _, n := range e.live() {
 			got := n.c.ClusterID()
@@ -62,7 +62,7 @@ func TestControlClusterForms(t *testing.T) {
 		}
 		return true
 	})
-	eventually(t, 10*time.Second, "exactly one projector holder", func() bool {
+	e.eventually(10*time.Second, "exactly one projector holder", func() bool {
 		return len(e.holders("projector")) == 1
 	})
 	if h := e.holders("projector"); h[0] != "b1" {
@@ -92,7 +92,7 @@ func TestPerServiceFloorHoldsAfterAVoterLoss(t *testing.T) {
 	if v, _ := e.config(5 * time.Second); !contains(v, victim.id) {
 		t.Fatalf("the dead voter was removed before the voter-absence limit: %v", v)
 	}
-	eventually(t, 15*time.Second, "the dead voter replaced by the io standby", func() bool {
+	e.eventually(15*time.Second, "the dead voter replaced by the io standby", func() bool {
 		v, _ := e.config(5 * time.Second)
 		return len(v) == 5 && !contains(v, victim.id) && count(v, "b") >= 2 && count(v, "a") >= 2
 	})
@@ -103,7 +103,7 @@ func TestPerServiceFloorHoldsAfterAVoterLoss(t *testing.T) {
 func TestASixthNodeStaysStandby(t *testing.T) {
 	e := formControl(t)
 	late := e.start("b4", svcIO)
-	eventually(t, 10*time.Second, "b4 added", func() bool {
+	e.eventually(10*time.Second, "b4 added", func() bool {
 		_, nv := e.config(5 * time.Second)
 		return contains(nv, late.id)
 	})
@@ -130,17 +130,17 @@ func TestALateServiceGetsItsFloorBySwap(t *testing.T) {
 	for _, id := range []string{"a1", "a2", "a3", "a4"} {
 		e.start(id, svcAI)
 	}
-	eventually(t, 20*time.Second, "four node.orbtr.ai voters", func() bool {
+	e.eventually(20*time.Second, "four node.orbtr.ai voters", func() bool {
 		v, _ := e.config(10 * time.Second)
 		return len(v) == 4
 	})
 	e.start("b1", svcIO)
-	eventually(t, 10*time.Second, "b1 promoted into the fifth seat", func() bool {
+	e.eventually(10*time.Second, "b1 promoted into the fifth seat", func() bool {
 		v, _ := e.config(5 * time.Second)
 		return len(v) == 5 && contains(v, "b1")
 	})
 	e.start("b2", svcIO)
-	eventually(t, 15*time.Second, "three node.orbtr.ai and two node.orbtr.io voters", func() bool {
+	e.eventually(15*time.Second, "three node.orbtr.ai and two node.orbtr.io voters", func() bool {
 		v, _ := e.config(5 * time.Second)
 		return len(v) == 5 && count(v, "a") == 3 && count(v, "b") == 2
 	})

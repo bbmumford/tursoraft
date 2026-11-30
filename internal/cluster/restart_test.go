@@ -25,7 +25,7 @@ func TestRestartInProcessKeepsTheCluster(t *testing.T) {
 	for _, id := range ids {
 		e.register(e.start(id, svcAI), "sweep")
 	}
-	eventually(t, 20*time.Second, "a held job", func() bool { return len(e.holders("sweep")) == 1 })
+	e.eventually(20*time.Second, "a held job", func() bool { return len(e.holders("sweep")) == 1 })
 	first := e.live()[0].c.ClusterID()
 	for _, n := range e.live() {
 		e.stop(n)
@@ -37,7 +37,7 @@ func TestRestartInProcessKeepsTheCluster(t *testing.T) {
 		}
 		e.register(n, "sweep")
 	}
-	eventually(t, 20*time.Second, "a held job after restart", func() bool { return len(e.holders("sweep")) == 1 })
+	e.eventually(20*time.Second, "a held job after restart", func() bool { return len(e.holders("sweep")) == 1 })
 	for _, n := range e.live() {
 		if got := n.c.ClusterID(); got != first {
 			t.Errorf("%s is in cluster %s after restart, was %s", n.id, got, first)
@@ -52,12 +52,18 @@ func TestSecondOpenOfTheSameStateFails(t *testing.T) {
 	e := newEnv(t, spec, fastTiming())
 	n := e.start("a1", svcAI)
 	m := e.hub.Node("a1-again", svcAI)
-	defer m.Close()
+	defer func() {
+		if err := m.Close(); err != nil {
+			t.Errorf("m.Close: %v", err)
+		}
+	}()
 	done := make(chan error, 1)
 	go func() {
 		c, err := Start(Config{Group: "control", DB: "orbtr-control", Spec: spec, Mesh: m, Keys: e.keys, Dir: n.dir, Logger: quietLogger(t), Timing: e.timing})
 		if err == nil {
-			c.Shutdown()
+			if err := c.Shutdown(); err != nil {
+				t.Errorf("c.Shutdown: %v", err)
+			}
 		}
 		done <- err
 	}()
@@ -84,7 +90,9 @@ func TestRestartAcrossProcessesKeepsTheCluster(t *testing.T) {
 	}
 	root := t.TempDir()
 	meshDir := filepath.Join(root, "mesh")
-	os.MkdirAll(meshDir, 0o700)
+	if err := os.MkdirAll(meshDir, 0o700); err != nil {
+		t.Fatalf("os.MkdirAll: %v", err)
+	}
 	ids := []string{"a1", "a2", "a3"}
 
 	spawn := func(round int) map[string]*exec.Cmd {
@@ -101,10 +109,13 @@ func TestRestartAcrossProcessesKeepsTheCluster(t *testing.T) {
 			}
 			cmds[id] = cmd
 		}
+		// A round's children are killed and reaped by the test before the next
+		// round, so here Kill answers that the process has finished and Wait
+		// that it was already called, or reports the kill: neither is read.
 		t.Cleanup(func() {
 			for _, c := range cmds {
-				c.Process.Kill()
-				c.Wait()
+				_ = c.Process.Kill()
+				_ = c.Wait()
 			}
 		})
 		return cmds
@@ -144,8 +155,10 @@ func TestRestartAcrossProcessesKeepsTheCluster(t *testing.T) {
 		}
 	}
 	for _, c := range cmds {
-		c.Process.Signal(syscall.SIGKILL)
-		c.Wait()
+		if err := c.Process.Signal(syscall.SIGKILL); err != nil {
+			t.Fatalf("c.Process.Signal: %v", err)
+		}
+		_ = c.Wait() // reaps the child the signal killed, so it reports "signal: killed"
 	}
 	spawn(2)
 	for id, r := range read(2) {

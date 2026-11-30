@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -137,11 +136,12 @@ func (e *env) register(n *node, job string) *Job {
 }
 
 // kill stops n as a crash would: its mesh presence and streams vanish first,
-// then its Raft node is torn down.
+// then its Raft node is torn down. A crashed member's teardown is expected to
+// fail on the streams it lost, so neither result is read.
 func (e *env) kill(n *node) {
 	e.t.Helper()
-	n.mesh.Close()
-	n.c.Shutdown()
+	_ = n.mesh.Close()
+	_ = n.c.Shutdown()
 	e.mu.Lock()
 	delete(e.members, n.id)
 	e.mu.Unlock()
@@ -153,12 +153,17 @@ func (e *env) stop(n *node) {
 	if err := n.c.Shutdown(); err != nil {
 		e.t.Errorf("shutdown %s: %v", n.id, err)
 	}
-	n.mesh.Close()
+	if err := n.mesh.Close(); err != nil {
+		e.t.Errorf("mesh close %s: %v", n.id, err)
+	}
 	e.mu.Lock()
 	delete(e.members, n.id)
 	e.mu.Unlock()
 }
 
+// shutdownAll tears down whatever members a test leaves, partitioned and
+// isolated ones included, when the test ends; the test's own checks have run,
+// so the teardown's results are not read.
 func (e *env) shutdownAll() {
 	e.mu.Lock()
 	var ns []*node
@@ -172,8 +177,8 @@ func (e *env) shutdownAll() {
 		wg.Add(1)
 		go func(n *node) {
 			defer wg.Done()
-			n.c.Shutdown()
-			n.mesh.Close()
+			_ = n.c.Shutdown()
+			_ = n.mesh.Close()
 		}(n)
 	}
 	wg.Wait()
@@ -194,7 +199,7 @@ func (e *env) live() []*node {
 func (e *env) leader(within time.Duration) *node {
 	e.t.Helper()
 	var found *node
-	eventually(e.t, within, "a leader", func() bool {
+	e.eventually(within, "a leader", func() bool {
 		found = nil
 		for _, n := range e.live() {
 			if n.c.IsLeader() {
@@ -240,15 +245,43 @@ func (e *env) holders(job string) []string {
 	return out
 }
 
+// eventually fails t unless cond holds within the given time. A wait over an
+// env's members is e.eventually instead, whose failure also names each member's
+// state; this one serves the tests that run members without an env.
 func eventually(t testing.TB, within time.Duration, what string, cond func() bool) {
 	t.Helper()
+	if !holdsWithin(within, cond) {
+		t.Fatalf("timed out after %v waiting for %s", within, what)
+	}
+}
+
+// eventually fails the env's test unless cond holds within the given time, and
+// the failure names each live member's Raft state, cluster id and applied index
+// (describe), so a timed-out cluster test shows where every member stood.
+func (e *env) eventually(within time.Duration, what string, cond func() bool) {
+	e.t.Helper()
+	e.waitOrFail(e.t, within, what, cond)
+}
+
+// waitOrFail is e.eventually with the test it fails passed in.
+func (e *env) waitOrFail(t testing.TB, within time.Duration, what string, cond func() bool) {
+	t.Helper()
+	if !holdsWithin(within, cond) {
+		t.Fatalf("timed out after %v waiting for %s; members: %s", within, what, describe(e))
+	}
+}
+
+// holdsWithin polls cond every 20 ms and reports whether it held before within
+// passed.
+func holdsWithin(within time.Duration, cond func() bool) bool {
 	deadline := time.Now().Add(within)
 	for !cond() {
 		if time.Now().After(deadline) {
-			t.Fatalf("timed out after %v waiting for %s", within, what)
+			return false
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	return true
 }
 
 // count is how many ids begin with prefix. The tests name each member by its
@@ -261,13 +294,6 @@ func count(ids []string, prefix string) int {
 		}
 	}
 	return n
-}
-
-func sameStrings(a, b []string) bool {
-	a, b = slices.Clone(a), slices.Clone(b)
-	sort.Strings(a)
-	sort.Strings(b)
-	return slices.Equal(a, b)
 }
 
 func describe(e *env) string {

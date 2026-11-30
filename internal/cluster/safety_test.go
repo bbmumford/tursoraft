@@ -22,7 +22,7 @@ func TestClusterIDMismatchIsRefused(t *testing.T) {
 	for _, n := range e.live() {
 		byID[n.id] = n
 	}
-	eventually(t, 20*time.Second, "two clusters with ids", func() bool {
+	e.eventually(20*time.Second, "two clusters with ids", func() bool {
 		return byID["a1"].c.ClusterID() != "" && byID["x1"].c.ClusterID() != ""
 	})
 	a, x := byID["a1"].c.ClusterID(), byID["x1"].c.ClusterID()
@@ -56,7 +56,7 @@ func TestUnknownEntryVersionHaltsTheMember(t *testing.T) {
 	for _, id := range []string{"a1", "a2", "a3"} {
 		e.register(e.start(id, svcAI), "sweep")
 	}
-	eventually(t, 20*time.Second, "one holder", func() bool { return len(e.holders("sweep")) == 1 })
+	e.eventually(20*time.Second, "one holder", func() bool { return len(e.holders("sweep")) == 1 })
 	l := e.leader(5 * time.Second)
 	raw, _ := json.Marshal(entry{V: FSMVersion + 1, Op: opAssign, Job: "sweep", Node: "a3"})
 	f := l.c.raft.Apply(raw, 5*time.Second)
@@ -66,7 +66,7 @@ func TestUnknownEntryVersionHaltsTheMember(t *testing.T) {
 	if err, _ := f.Response().(error); !errors.Is(err, ErrHalted) {
 		t.Fatalf("the leader applied an unknown entry version: %v", f.Response())
 	}
-	eventually(t, 10*time.Second, "every member halted with no job held", func() bool {
+	e.eventually(10*time.Second, "every member halted with no job held", func() bool {
 		for _, n := range e.live() {
 			if n.c.Halted() == "" {
 				return false
@@ -76,7 +76,9 @@ func TestUnknownEntryVersionHaltsTheMember(t *testing.T) {
 	})
 	raw, _ = json.Marshal(entry{V: FSMVersion, Op: opAssign, Job: "sweep", Node: "a2"})
 	f = l.c.raft.Apply(raw, 5*time.Second)
-	f.Error()
+	if err := f.Error(); err != nil {
+		t.Fatalf("f.Error: %v", err)
+	}
 	if err, _ := f.Response().(error); !errors.Is(err, ErrHalted) {
 		t.Errorf("a halted member applied a later entry: %v", f.Response())
 	}
@@ -94,7 +96,7 @@ func TestMemberProofDecidesMembership(t *testing.T) {
 	e.leader(20 * time.Second)
 	stranger := e.start("a4", svcAI, testKey())
 	rotated := e.start("a5", svcAI, testKey(), e.keys[0])
-	eventually(t, 15*time.Second, "the rotated member added", func() bool {
+	e.eventually(15*time.Second, "the rotated member added", func() bool {
 		m, err := e.leader(5 * time.Second).c.Members()
 		return err == nil && contains(m, rotated.id)
 	})
@@ -120,7 +122,7 @@ func TestAMemberWithStateButNoClusterIDIsNotAdded(t *testing.T) {
 	for _, id := range []string{"a1", "a2"} {
 		e.start(id, svcAI)
 	}
-	eventually(t, 20*time.Second, "both clusters formed", func() bool {
+	e.eventually(20*time.Second, "both clusters formed", func() bool {
 		return z.c.fsm.clusterID() != "" && len(e.live()) == 3 && e.live()[0].c.fsm.clusterID() != ""
 	})
 	// z9 now holds state for its own cluster; make it one whose ID is not
@@ -134,7 +136,7 @@ func TestAMemberWithStateButNoClusterIDIsNotAdded(t *testing.T) {
 	e.hub.Heal()
 
 	var l *node
-	eventually(t, 10*time.Second, "the leader of a1 and a2", func() bool {
+	e.eventually(10*time.Second, "the leader of a1 and a2", func() bool {
 		for _, n := range e.live() {
 			if n.id != "z9" && n.c.IsLeader() {
 				l = n

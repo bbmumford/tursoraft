@@ -51,8 +51,12 @@ func stampedFile(t *testing.T, path string, app, version int32) {
 			t.Fatalf("primary: %s: %v", q, err)
 		}
 	}
-	db.Close()
-	c.Close()
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close: %v", err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatalf("c.Close: %v", err)
+	}
 }
 
 // identityPrimary serves, over libSQL's HTTP sync protocol, a scope database
@@ -69,12 +73,18 @@ func identityPrimary(t *testing.T, app, version int32) string {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch p := strings.Trim(r.URL.Path, "/"); {
 		case p == "info":
-			w.Write([]byte(`{"current_generation":1}`))
+			if _, err := w.Write([]byte(`{"current_generation":1}`)); err != nil {
+				t.Errorf("w.Write: %v", err)
+			}
 		case p == "export/1":
-			w.Write(export)
+			if _, err := w.Write(export); err != nil {
+				t.Errorf("w.Write: %v", err)
+			}
 		case strings.HasPrefix(p, "sync/1/"):
 			w.WriteHeader(http.StatusBadRequest)
-			w.Write([]byte(`{"generation":1}`))
+			if _, err := w.Write([]byte(`{"generation":1}`)); err != nil {
+				t.Errorf("w.Write: %v", err)
+			}
 		default:
 			http.NotFound(w, r)
 		}
@@ -118,14 +128,18 @@ func TestScopeReplicaChecksItsPrimarysFileIdentity(t *testing.T) {
 						t.Fatalf("open %d: %v", attempt, err)
 					}
 					h, herr := filekind.Read(context.Background(), r.DB())
-					r.Close()
+					if err := r.Close(); err != nil {
+						t.Fatalf("r.Close: %v", err)
+					}
 					if herr != nil || h != (filekind.Header{ApplicationID: c.app, UserVersion: c.version}) {
 						t.Fatalf("open %d: the replica's header = %+v, %v, want the primary's", attempt, h, herr)
 					}
 					continue
 				}
 				if r != nil {
-					r.Close()
+					if err := r.Close(); err != nil {
+						t.Fatalf("r.Close: %v", err)
+					}
 				}
 				if !errors.Is(err, policypool.ErrFileIdentity) || !errors.Is(err, c.reason) {
 					t.Fatalf("open %d: err = %v, want policypool.ErrFileIdentity and %v", attempt, err, c.reason)
@@ -133,15 +147,6 @@ func TestScopeReplicaChecksItsPrimarysFileIdentity(t *testing.T) {
 			}
 		})
 	}
-}
-
-// mustToken is the token cfg's static credential carries.
-func mustToken(cfg Config) string {
-	cred, err := cfg.Credentials.Credential(context.Background())
-	if err != nil {
-		panic(err)
-	}
-	return cred.Token
 }
 
 // TestReadWriteScopePoolChecksTheFileIdentity: a read-write scope replica's
@@ -168,7 +173,9 @@ func TestReadWriteScopePoolChecksTheFileIdentity(t *testing.T) {
 	if _, err := db.Exec("PRAGMA user_version = 7"); !errors.Is(err, policypool.ErrPolicyRefused) {
 		t.Errorf("a header assignment on the scope pool = %v, want policypool.ErrPolicyRefused", err)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close: %v", err)
+	}
 	unstamped := filepath.Join(dir, "unstamped.db")
 	stampedFile(t, unstamped, 0, 0)
 	if db, err := open(unstamped, identityScope); db != nil || !errors.Is(err, policypool.ErrFileIdentity) || !errors.Is(err, filekind.ErrUnstamped) {
@@ -188,7 +195,9 @@ func TestReadWriteScopePoolChecksTheFileIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a whole database is not checked: %v", err)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close: %v", err)
+	}
 }
 
 // TestScopeIdentityIsTheRegistrysRow holds the identity every scope replica is
