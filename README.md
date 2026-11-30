@@ -164,6 +164,11 @@ follow it. `replica.Set` holds a device's replicas by database name and
 implements `pull.Trigger` over them, so a subscription that learns of a change
 at a source position brings the segment's replica up to it.
 
+`replica.Erase(path)` removes a closed replica's file and every companion the
+engine keeps beside it (its WAL, its shared-memory index and the replication
+state of either sync path) and leaves every other file, so a holder that may no
+longer read a segment erases it without naming the engine's files.
+
 ## Jobs
 
 ```go
