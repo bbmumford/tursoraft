@@ -88,12 +88,14 @@ func (f Fence) Tx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error
 	if err != nil {
 		return err
 	}
+	// A failed claim or fn rolls back; their error is what Tx returns, and the
+	// transaction commits nothing whatever the rollback answers.
 	if err := f.claim(ctx, tx); err != nil {
-		tx.Rollback()
+		_ = tx.Rollback()
 		return err
 	}
 	if err := fn(tx); err != nil {
-		tx.Rollback()
+		_ = tx.Rollback()
 		return err
 	}
 	return tx.Commit()

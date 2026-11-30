@@ -52,7 +52,9 @@ func Exec(ctx context.Context, dbURL, token, sql string, args ...string) (int64,
 	if err != nil {
 		return 0, err
 	}
-	defer resp.Body.Close()
+	// The body is read whole below, so its close changes nothing the call
+	// returns.
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return 0, err

@@ -76,7 +76,11 @@ func newLoopReplica(f *fakeNative, interval time.Duration) *Replica {
 func TestSyncIsSingleFlightWithAGap(t *testing.T) {
 	f := &fakeNative{pullTime: 20 * time.Millisecond}
 	r := newLoopReplica(f, time.Hour)
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	time.Sleep(50 * time.Millisecond) // the loop's first pull
 	base := f.pulls.Load()
 
@@ -148,7 +152,11 @@ func TestStatsReportStaleness(t *testing.T) {
 	f := &fakeNative{}
 	f.failPulls.Store(true)
 	r := newLoopReplica(f, 20*time.Millisecond)
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	time.Sleep(100 * time.Millisecond)
 	if st := r.Stats(); !st.Stale || st.Err == nil {
 		t.Fatalf("after failing pulls: stale=%v err=%v, want stale with an error", st.Stale, st.Err)
@@ -176,7 +184,11 @@ func TestStatsReportStaleness(t *testing.T) {
 func TestCallersQueuedBehindASlowPullShareTheNextOne(t *testing.T) {
 	f := &fakeNative{pullTime: 300 * time.Millisecond}
 	r := newLoopReplica(f, time.Hour)
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	time.Sleep(400 * time.Millisecond) // the loop's first pull
 	base := f.pulls.Load()
 

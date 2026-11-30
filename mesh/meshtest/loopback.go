@@ -76,7 +76,7 @@ func NewLoopback(dir, id, service string) (*Loopback, error) {
 		stop:      make(chan struct{}),
 	}
 	if err := l.writeRecord(); err != nil {
-		ln.Close()
+		_ = ln.Close() // the record's error is what New reports
 		return nil, err
 	}
 	l.wg.Add(3)
@@ -186,14 +186,17 @@ func (l *Loopback) Dial(ctx context.Context, nodeID, key string) (mesh.Conn, err
 	if err != nil {
 		return nil, err
 	}
+	// A TCP stream refuses a deadline only once it is closed, and then the
+	// header write fails and Dial reports that, so the deadlines' results are
+	// not read.
 	if dl, ok := ctx.Deadline(); ok {
-		c.SetWriteDeadline(dl)
+		_ = c.SetWriteDeadline(dl)
 	}
 	if _, err := fmt.Fprintf(c, "%s\n%s\n", key, l.id); err != nil {
-		c.Close()
+		_ = c.Close() // the header write's error is what Dial reports
 		return nil, err
 	}
-	c.SetWriteDeadline(time.Time{})
+	_ = c.SetWriteDeadline(time.Time{})
 	return l.track(c, nodeID)
 }
 
@@ -202,7 +205,7 @@ func (l *Loopback) track(c net.Conn, remote string) (*lbConn, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.closed {
-		c.Close()
+		_ = c.Close() // the member is closed: track refuses with net.ErrClosed
 		return nil, net.ErrClosed
 	}
 	l.conns[lc] = struct{}{}
@@ -257,23 +260,28 @@ func (l *Loopback) acceptLoop() {
 
 // route reads the two-line header a dialer sends and hands the stream to the
 // listener for its key.
+//
+// A stream route cannot set up is closed and dropped: no caller waits on it, and
+// the dialer sees the closed stream. A TCP stream refuses a deadline only once
+// it is closed, when the header read fails, so the deadlines' results are not
+// read.
 func (l *Loopback) route(c net.Conn) {
-	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	r := bufio.NewReader(c)
 	key, err1 := r.ReadString('\n')
 	from, err2 := r.ReadString('\n')
 	if err := errors.Join(err1, err2); err != nil {
-		c.Close()
+		_ = c.Close()
 		return
 	}
-	c.SetReadDeadline(time.Time{})
+	_ = c.SetReadDeadline(time.Time{})
 	c = &readerConn{Conn: c, r: r}
 	key, from = strings.TrimSuffix(key, "\n"), strings.TrimSuffix(from, "\n")
 	l.mu.Lock()
 	ln := l.listeners[key]
 	l.mu.Unlock()
 	if ln == nil {
-		c.Close()
+		_ = c.Close()
 		return
 	}
 	lc, err := l.track(c, from)
@@ -283,9 +291,9 @@ func (l *Loopback) route(c net.Conn) {
 	select {
 	case ln.ch <- lc:
 	case <-ln.done:
-		lc.Close()
+		_ = lc.Close()
 	case <-l.stop:
-		lc.Close()
+		_ = lc.Close()
 	}
 }
 
@@ -298,7 +306,9 @@ func (l *Loopback) beatLoop() {
 		case <-l.stop:
 			return
 		case <-t.C:
-			l.writeRecord()
+			// A beat that cannot be written leaves the record to age past
+			// loopbackStale, when the other members read this one as gone.
+			_ = l.writeRecord()
 		}
 	}
 }
@@ -355,15 +365,19 @@ func (l *Loopback) Close() error {
 		cs = append(cs, c)
 	}
 	l.mu.Unlock()
-	l.ln.Close()
+	// Teardown is best effort: a stream or listener the other side has
+	// already closed answers its own Close with an error, and a record left
+	// behind stops beating and is read as a member that has gone once it is
+	// older than loopbackStale.
+	_ = l.ln.Close()
 	for _, x := range ls {
-		x.Close()
+		_ = x.Close()
 	}
 	for _, c := range cs {
-		c.Close()
+		_ = c.Close()
 	}
 	l.wg.Wait()
-	os.Remove(filepath.Join(l.dir, l.id+".json"))
+	_ = os.Remove(filepath.Join(l.dir, l.id+".json"))
 	return nil
 }
 

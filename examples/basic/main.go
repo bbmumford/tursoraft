@@ -50,7 +50,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("open: %v", err)
 	}
-	defer mgr.Shutdown()
+	defer func() {
+		if err := mgr.Shutdown(); err != nil {
+			log.Printf("shutdown: %v", err)
+		}
+	}()
 
 	db, err := mgr.Database("sessions", "orbtr-sessions")
 	if err != nil {

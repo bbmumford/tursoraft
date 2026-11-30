@@ -53,12 +53,18 @@ func startScripted(t *testing.T, spec Spec) (*Cluster, *scriptedView) {
 		Dir: t.TempDir(), Logger: quietLogger(t), Timing: fastTiming(),
 	})
 	if err != nil {
-		n.Close()
+		if err := n.Close(); err != nil {
+			t.Fatalf("n.Close: %v", err)
+		}
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		c.Shutdown()
-		n.Close()
+		if err := c.Shutdown(); err != nil {
+			t.Errorf("c.Shutdown: %v", err)
+		}
+		if err := n.Close(); err != nil {
+			t.Errorf("n.Close: %v", err)
+		}
 	})
 	return c, view
 }

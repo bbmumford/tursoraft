@@ -26,7 +26,9 @@ func TestARefusedUnencryptedReplicaIsDeletedAtOnce(t *testing.T) {
 	})
 	r, err := Open(context.Background(), plaintextSpec(path))
 	if r != nil {
-		r.Close()
+		if err := r.Close(); err != nil {
+			t.Fatalf("r.Close: %v", err)
+		}
 		t.Fatal("Open served the unencrypted replica")
 	}
 	if !errors.Is(err, ErrPlaintextReplica) {

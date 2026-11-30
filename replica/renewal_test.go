@@ -90,7 +90,11 @@ func renewingReplica(t *testing.T, src CredentialSource) *Replica {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { r.Close() })
+	t.Cleanup(func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	})
 	return r
 }
 
@@ -182,7 +186,9 @@ func TestRenewalRetiresConnectionsOfTheReplacedEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	var first *engineConn
-	held.Raw(func(dc any) error { first = dc.(*engineConn); return nil })
+	if err := held.Raw(func(dc any) error { first = dc.(*engineConn); return nil }); err != nil {
+		t.Fatalf("held.Raw: %v", err)
+	}
 	if !first.IsValid() {
 		t.Fatal("a connection of the engine in use is invalid")
 	}
@@ -193,14 +199,22 @@ func TestRenewalRetiresConnectionsOfTheReplacedEngine(t *testing.T) {
 	if err := first.ResetSession(ctx); !errors.Is(err, driver.ErrBadConn) {
 		t.Errorf("ResetSession of a replaced engine's connection = %v, want driver.ErrBadConn", err)
 	}
-	held.Close()
+	if err := held.Close(); err != nil {
+		t.Fatalf("held.Close: %v", err)
+	}
 	fresh, err := r.DB().Conn(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fresh.Close()
+	defer func() {
+		if err := fresh.Close(); err != nil {
+			t.Errorf("fresh.Close: %v", err)
+		}
+	}()
 	var next *engineConn
-	fresh.Raw(func(dc any) error { next = dc.(*engineConn); return nil })
+	if err := fresh.Raw(func(dc any) error { next = dc.(*engineConn); return nil }); err != nil {
+		t.Fatalf("fresh.Raw: %v", err)
+	}
 	if next.gen == first.gen || !next.IsValid() {
 		t.Errorf("the next connection is of engine %d (valid %v), the replaced one was %d", next.gen, next.IsValid(), first.gen)
 	}
@@ -255,7 +269,9 @@ func TestReopenRefusesAnEngineThatLeftTheFileUnencrypted(t *testing.T) {
 	waitFor(t, "the refusal", func() bool { return errors.Is(r.Sync(context.Background()), ErrPlaintextReplica) })
 	if c, err := r.DB().Conn(context.Background()); !errors.Is(err, ErrPlaintextReplica) {
 		if c != nil {
-			c.Close()
+			if err := c.Close(); err != nil {
+				t.Fatalf("c.Close: %v", err)
+			}
 		}
 		t.Errorf("a new connection after the refusal: err = %v, want ErrPlaintextReplica", err)
 	}

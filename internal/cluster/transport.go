@@ -76,7 +76,7 @@ func (s *streamLayer) acceptLoop() {
 		go func() {
 			defer s.wg.Done()
 			if err := s.hs.server(c, time.Now().Add(handshakeTimeout)); err != nil {
-				c.Close()
+				_ = c.Close() // refused: the handshake's error is what refuse records
 				s.refuse(c.RemoteID(), err)
 				return
 			}
@@ -87,7 +87,7 @@ func (s *streamLayer) acceptLoop() {
 			select {
 			case s.accepted <- tc:
 			case <-s.closing:
-				tc.Close()
+				_ = tc.Close() // the layer is closing and nobody takes the stream
 			}
 		}()
 	}
@@ -107,7 +107,7 @@ func (s *streamLayer) track(c mesh.Conn) (*trackedConn, bool) {
 	defer s.mu.Unlock()
 	select {
 	case <-s.closing:
-		c.Close()
+		_ = c.Close() // the layer is closing: track refuses the stream
 		return nil, false
 	default:
 	}
@@ -161,13 +161,15 @@ func (s *streamLayer) dial(ctx context.Context, nodeID string) (net.Conn, standi
 	if !ok {
 		deadline = time.Now().Add(handshakeTimeout)
 	}
-	stop := context.AfterFunc(ctx, func() { c.Close() })
+	// The context's end closes the stream so the handshake's blocked read or
+	// write returns; the error that returns is what dial reports.
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
 	peer, err := s.hs.client(c, deadline)
 	if !stop() {
 		err = errors.Join(err, ctx.Err())
 	}
 	if err != nil {
-		c.Close()
+		_ = c.Close() // the handshake's error is what dial reports
 		s.refuse(nodeID, err)
 		return nil, standing{}, err
 	}
@@ -198,7 +200,9 @@ func (s *streamLayer) probe(ctx context.Context, nodeID string) (standing, error
 func (s *streamLayer) Close() error {
 	s.once.Do(func() {
 		close(s.closing)
-		s.ln.Close()
+		// Teardown is best effort: a stream the other side has already
+		// closed answers its own Close with an error.
+		_ = s.ln.Close()
 		s.mu.Lock()
 		conns := make([]*trackedConn, 0, len(s.conns))
 		for c := range s.conns {
@@ -206,7 +210,7 @@ func (s *streamLayer) Close() error {
 		}
 		s.mu.Unlock()
 		for _, c := range conns {
-			c.Close()
+			_ = c.Close()
 		}
 	})
 	s.wg.Wait()

@@ -70,7 +70,11 @@ func TestGrantRenewalKeepsPulling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.Close()
+	defer func() {
+		if err := w.Close(); err != nil {
+			t.Errorf("w.Close: %v", err)
+		}
+	}()
 	digest := make([]byte, 32)
 	digest[0] = 0x20
 	for _, q := range []string{
@@ -98,7 +102,11 @@ func TestGrantRenewalKeepsPulling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 
 	// A waiter armed before the first renewal waits across every swap for the
 	// last tick's position.
@@ -194,7 +202,11 @@ func TestGrantLapseLeavesTheReplicaStale(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	deadline := time.Now().Add(10*time.Second + 3*time.Second + 2*time.Second)
 	for {
 		st := r.Stats()

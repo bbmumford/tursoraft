@@ -164,15 +164,19 @@ func openPool(ctx context.Context, cfg Config, base driver.Connector) (*sql.DB, 
 		return policypool.OpenFileConnector(ctx, base, policypool.ForeignKeysRequiredAtConnect, scopeIdentity)
 	}
 	db := sql.OpenDB(readOnlyConnector{base})
+	// A failed step closes the pool it opened; the step's error is what
+	// openPool returns.
 	c, err := db.Conn(ctx)
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
-	c.Close()
+	// The probe connection goes back to the pool; database/sql answers its
+	// Close with an error only for a connection already returned.
+	_ = c.Close()
 	if !cfg.Scope.isZero() {
 		if err := policypool.CheckIdentity(ctx, db, scopeIdentity); err != nil {
-			db.Close()
+			_ = db.Close()
 			return nil, err
 		}
 	}
@@ -197,12 +201,14 @@ func (c readOnlyConnector) Connect(ctx context.Context) (driver.Conn, error) {
 		return nil, err
 	}
 	execer, ok := conn.(driver.ExecerContext)
+	// A connection that fails the proof is closed and never handed out; the
+	// refusal is what Connect returns.
 	if !ok {
-		conn.Close()
+		_ = conn.Close()
 		return nil, fmt.Errorf("%w: the engine's connection runs no statements", ErrReadOnlyUnproved)
 	}
 	if _, err := execer.ExecContext(ctx, readOnlyProbe, nil); !refusedLocally(err) {
-		conn.Close()
+		_ = conn.Close()
 		if err == nil {
 			return nil, fmt.Errorf("%w: the probe ran", ErrReadOnlyUnproved)
 		}
@@ -233,7 +239,9 @@ func checkScope(ctx context.Context, db *sql.DB, scope Scope) error {
 	if err != nil {
 		return fmt.Errorf("%w: read replicaScope of %s: %v", ErrScopeMismatch, scope.Database, err)
 	}
-	defer rows.Close()
+	// database/sql closes rows itself once Next reports the end, and an early
+	// return already carries the error that stopped the read.
+	defer func() { _ = rows.Close() }()
 	var digests [][]byte
 	for rows.Next() {
 		var d []byte

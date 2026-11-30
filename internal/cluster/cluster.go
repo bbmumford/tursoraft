@@ -251,7 +251,7 @@ func (c *Cluster) open(memberKeys [][]byte) error {
 	rc.ShutdownOnRemove = false
 	r, err := raft.NewRaft(rc, c.fsm, logs, stable, snaps, c.trans)
 	if err != nil {
-		c.trans.Close()
+		_ = c.trans.Close() // the start's error is what open returns
 		return fmt.Errorf("tursoraft/cluster: start raft: %w", err)
 	}
 	c.raft = r
@@ -269,10 +269,11 @@ func (c *Cluster) open(memberKeys [][]byte) error {
 	return nil
 }
 
-// closeStores closes whatever stores open made, for a Start that failed.
+// closeStores closes whatever stores open made, for a Start that failed; the
+// failure is what Start returns, so the closes' results are dropped.
 func (c *Cluster) closeStores() {
 	for _, fn := range c.closer {
-		fn()
+		_ = fn()
 	}
 	c.closer = nil
 }
@@ -405,9 +406,12 @@ func (c *Cluster) Shutdown() error {
 		close(c.stop)
 		c.wg.Wait()
 		c.stopJobs()
-		c.cfg.Mesh.Publish(c.key, nil)
+		// Withdrawing the published state and handing off leadership are
+		// best effort: Shutdown goes on either way, and what it returns is
+		// Raft's shutdown, the stores' closes and the transport's.
+		_ = c.cfg.Mesh.Publish(c.key, nil)
 		if c.raft.State() == raft.Leader {
-			c.raft.LeadershipTransfer().Error()
+			_ = c.raft.LeadershipTransfer().Error()
 		}
 		c.raft.DeregisterObserver(c.obs)
 		err = c.raft.Shutdown().Error()

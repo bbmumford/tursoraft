@@ -63,7 +63,9 @@ func TestOpenRefusesAnIncompleteSpec(t *testing.T) {
 		tc.edit(&cfg)
 		r, err := openCatching(cfg)
 		if r != nil {
-			r.Close()
+			if err := r.Close(); err != nil {
+				t.Fatalf("r.Close: %v", err)
+			}
 		}
 		if !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", tc.name, err, tc.want)
@@ -262,11 +264,15 @@ func TestReadOnlyPoolProvesTheGate(t *testing.T) {
 				t.Errorf("%s: err = %v, want an open replica", tc.name, err)
 				continue
 			}
-			r.Close()
+			if err := r.Close(); err != nil {
+				t.Fatalf("r.Close: %v", err)
+			}
 			continue
 		}
 		if r != nil {
-			r.Close()
+			if err := r.Close(); err != nil {
+				t.Fatalf("r.Close: %v", err)
+			}
 		}
 		if !errors.Is(err, ErrReadOnlyUnproved) {
 			t.Errorf("%s: err = %v, want ErrReadOnlyUnproved", tc.name, err)

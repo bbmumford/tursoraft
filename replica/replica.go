@@ -435,7 +435,7 @@ func Open(ctx context.Context, cfg Config) (*Replica, error) {
 	}
 	db, err := openPool(ctx, cfg, currentConnector{r})
 	if err != nil {
-		n.Close()
+		_ = n.Close() // the pool's error is what Open returns
 		if errors.Is(err, policypool.ErrFileIdentity) {
 			return nil, fmt.Errorf("tursoraft/replica: %s does not carry the scope database file identity: %w", cfg.Scope.Database, err)
 		}
@@ -443,7 +443,7 @@ func Open(ctx context.Context, cfg Config) (*Replica, error) {
 	}
 	db.SetMaxIdleConns(PoolSize)
 	if err := checkScope(ctx, db, cfg.Scope); err != nil {
-		db.Close()
+		_ = db.Close() // the scope check's error is what Open returns
 		return nil, err
 	}
 	r.db = db
@@ -451,7 +451,7 @@ func Open(ctx context.Context, cfg Config) (*Replica, error) {
 		r.readPosition = func(ctx context.Context) (uint64, error) { return queryPosition(ctx, db, cfg.Scope.Digest) }
 		p, err := r.readPosition(ctx)
 		if err != nil {
-			db.Close()
+			_ = db.Close() // the position read's error is what Open returns
 			return nil, fmt.Errorf("%w: %s records no source position: %v", ErrScopeMismatch, cfg.Scope.Database, err)
 		}
 		r.position = p
@@ -553,7 +553,7 @@ func refuseUnencrypted(path string, n native, log *slog.Logger) error {
 	if err == nil && why == "" {
 		return nil
 	}
-	n.Close()
+	_ = n.Close() // the refusal is what refuseUnencrypted returns
 	if err != nil {
 		why = "it cannot be checked: " + err.Error()
 	}
@@ -604,7 +604,7 @@ func readHead(path string, offset int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // opened only to read
 	head := make([]byte, len(sqliteHeader))
 	n, err := f.ReadAt(head, offset)
 	if err != nil && !errors.Is(err, io.EOF) {
@@ -632,7 +632,7 @@ func walPageOneUnencrypted(path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // opened only to read
 	hdr := make([]byte, walHeaderSize)
 	if _, err := f.ReadAt(hdr, 0); err != nil {
 		if errors.Is(err, io.EOF) {
@@ -717,8 +717,9 @@ func openDetached(ctx context.Context, cfg Config, token string) (native, error)
 		return res.n, res.err
 	case <-ctx.Done():
 		go func() {
+			// An engine that opens after the caller gave up has no owner.
 			if res := <-ch; res.n != nil {
-				res.n.Close()
+				_ = res.n.Close()
 			}
 		}()
 		return nil, ctx.Err()
@@ -922,9 +923,11 @@ func (r *Replica) Close() error {
 		case <-r.done:
 			r.closeErr = r.db.Close()
 		case <-time.After(closeWait):
+			// Close has already answered ErrCloseTimedOut; the pool closes
+			// once the loop ends, with no caller left to hear its result.
 			go func() {
 				<-r.done
-				r.db.Close()
+				_ = r.db.Close()
 			}()
 			r.closeErr = ErrCloseTimedOut
 		}

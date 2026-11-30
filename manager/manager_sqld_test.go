@@ -96,7 +96,9 @@ func startNode(t *testing.T, hub *meshtest.Hub, id, group, db, url, key string, 
 		timing:       testTiming(),
 	})
 	if err != nil {
-		n.Close()
+		if err := n.Close(); err != nil {
+			t.Fatalf("n.Close: %v", err)
+		}
 		t.Fatalf("start %s: %v", id, err)
 	}
 	return m, n
@@ -149,8 +151,12 @@ func TestJobsAcrossManagers(t *testing.T) {
 	var once sync.Once
 	defer once.Do(func() {
 		for _, p := range procs {
-			p.m.Shutdown()
-			p.mesh.Close()
+			if err := p.m.Shutdown(); err != nil {
+				t.Errorf("p.m.Shutdown: %v", err)
+			}
+			if err := p.mesh.Close(); err != nil {
+				t.Errorf("p.mesh.Close: %v", err)
+			}
 		}
 	})
 	db0, _ := procs[0].m.Database("control", "orbtr-control")
@@ -158,7 +164,9 @@ func TestJobsAcrossManagers(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range procs {
-		p.m.Sync(context.Background())
+		if err := p.m.Sync(context.Background()); err != nil {
+			t.Fatalf("p.m.Sync: %v", err)
+		}
 		db, _ := p.m.Database("control", "orbtr-control")
 		j, err := p.m.Job("control", "orbtr-control", "projector", fencedWriter(db, p.id))
 		if err != nil {
@@ -201,8 +209,12 @@ func TestJobsAcrossManagers(t *testing.T) {
 	oldFence, _ := first.job.Fence()
 	time.Sleep(500 * time.Millisecond)
 
-	first.mesh.Close()
-	first.m.Shutdown()
+	if err := first.mesh.Close(); err != nil {
+		t.Fatalf("first.mesh.Close: %v", err)
+	}
+	if err := first.m.Shutdown(); err != nil {
+		t.Fatalf("first.m.Shutdown: %v", err)
+	}
 	var rest []*proc
 	for _, p := range procs {
 		if p != first {
@@ -218,18 +230,26 @@ func TestJobsAcrossManagers(t *testing.T) {
 	}
 	time.Sleep(500 * time.Millisecond)
 	db, _ := next.m.Database("control", "orbtr-control")
-	next.m.Sync(context.Background())
+	if err := next.m.Sync(context.Background()); err != nil {
+		t.Fatalf("next.m.Sync: %v", err)
+	}
 	rows, err := db.Query("SELECT epoch, node FROM writes ORDER BY seq")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() {
+		if err := rows.Close(); err != nil {
+			t.Errorf("rows.Close: %v", err)
+		}
+	}()
 	var last int64
 	seen := map[string]int{}
 	for rows.Next() {
 		var e int64
 		var n string
-		rows.Scan(&e, &n)
+		if err := rows.Scan(&e, &n); err != nil {
+			t.Fatalf("rows.Scan: %v", err)
+		}
 		if e < last {
 			t.Fatalf("epoch %d written after epoch %d", e, last)
 		}
@@ -250,8 +270,16 @@ func TestGroupRaftWithDatabaseLogs(t *testing.T) {
 	spec := &RaftSpec{VoterServices: []string{"node.orbtr.ai"}, VoterCount: 1, BootstrapExpect: 1,
 		Jobs: map[string][]string{"sweep": {"node.orbtr.ai"}}}
 	m, n := startNode(t, hub, "n1", "raft", "logs", s.URL(), b64Key(), spec)
-	defer n.Close()
-	defer m.Shutdown()
+	defer func() {
+		if err := n.Close(); err != nil {
+			t.Errorf("n.Close: %v", err)
+		}
+	}()
+	defer func() {
+		if err := m.Shutdown(); err != nil {
+			t.Errorf("m.Shutdown: %v", err)
+		}
+	}()
 	ran := make(chan struct{}, 1)
 	if _, err := m.Job("raft", "logs", "sweep", func(ctx context.Context, f fence.Fence) error {
 		select {
@@ -284,8 +312,16 @@ func TestMeshKeyIsTheKeyTheClusterRunsUnder(t *testing.T) {
 	spec := &RaftSpec{VoterServices: []string{"node.orbtr.ai"}, VoterCount: 1, BootstrapExpect: 1,
 		Jobs: map[string][]string{"sweep": {"node.orbtr.ai"}}}
 	m, n := startNode(t, hub, "n1", "control", "orbtr-control", s.URL(), b64Key(), spec)
-	defer n.Close()
-	defer m.Shutdown()
+	defer func() {
+		if err := n.Close(); err != nil {
+			t.Errorf("n.Close: %v", err)
+		}
+	}()
+	defer func() {
+		if err := m.Shutdown(); err != nil {
+			t.Errorf("m.Shutdown: %v", err)
+		}
+	}()
 
 	key := MeshKey("control", "orbtr-control")
 	for deadline := time.Now().Add(10 * time.Second); len(n.Members(key)) == 0; {
@@ -298,7 +334,9 @@ func TestMeshKeyIsTheKeyTheClusterRunsUnder(t *testing.T) {
 		t.Errorf("members under %q: %+v, want n1 alone", key, got)
 	}
 	if ln, err := n.Listen(key); err == nil {
-		ln.Close()
+		if err := ln.Close(); err != nil {
+			t.Fatalf("ln.Close: %v", err)
+		}
 		t.Errorf("MeshKey %q was free to listen on: the cluster does not listen under it", key)
 	}
 
@@ -310,7 +348,9 @@ func TestMeshKeyIsTheKeyTheClusterRunsUnder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("another database's key %q is already listened on: %v", other, err)
 	}
-	ln.Close()
+	if err := ln.Close(); err != nil {
+		t.Fatalf("ln.Close: %v", err)
+	}
 }
 
 // A process whose service neither votes nor hosts a job holds the database
@@ -320,7 +360,11 @@ func TestIsLeaderWithoutASeat(t *testing.T) {
 	s := sqldtest.Start(t)
 	hub := meshtest.NewHub()
 	n := hub.Node("app1", "app.orbtr.ai")
-	defer n.Close()
+	defer func() {
+		if err := n.Close(); err != nil {
+			t.Errorf("n.Close: %v", err)
+		}
+	}()
 	m, err := NewManager(context.Background(), ManagerConfig{
 		Groups: []GroupConfig{{
 			GroupName: "control", DBNames: []string{"orbtr-control"}, EncryptionKey: b64Key(),
@@ -334,7 +378,11 @@ func TestIsLeaderWithoutASeat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer m.Shutdown()
+	defer func() {
+		if err := m.Shutdown(); err != nil {
+			t.Errorf("m.Shutdown: %v", err)
+		}
+	}()
 	if m.IsLeader() {
 		t.Error("IsLeader is true on a process with no seat in the declared cluster")
 	}

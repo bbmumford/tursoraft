@@ -62,7 +62,11 @@ func TestRequestPullForAHeldPositionReturnsAtOnce(t *testing.T) {
 	p := &progressEngine{}
 	p.primary.Store(4)
 	r := newPositionReplica(p, time.Hour)
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	if err := r.RequestPull(bounded(t), 4); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +88,11 @@ func TestRequestPullWaitsForThePositionNotForAPull(t *testing.T) {
 	p := &progressEngine{gate: make(chan struct{})}
 	p.primary.Store(1)
 	r := newPositionReplica(p, time.Hour)
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	p.gate <- struct{}{} // the loop's first pull ends at 1
 
 	done := make(chan error, 1)
@@ -115,10 +123,15 @@ func TestRequestPullWaitsForThePositionNotForAPull(t *testing.T) {
 func TestConcurrentRequestsShareOnePull(t *testing.T) {
 	p := &progressEngine{fakeNative: fakeNative{pullTime: 100 * time.Millisecond}}
 	r := newPositionReplica(p, time.Hour)
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	time.Sleep(150 * time.Millisecond) // the loop's first pull
 	p.primary.Store(9)
-	go r.Sync(context.Background()) // a pull in progress
+	// A pull in progress; its result is not what this test reads.
+	go func() { _ = r.Sync(context.Background()) }()
 	time.Sleep(20 * time.Millisecond)
 	base := p.pulls.Load()
 	var wg sync.WaitGroup
@@ -147,7 +160,11 @@ func TestRequestPullForAPositionNeverWrittenEndsWithCtx(t *testing.T) {
 	p := &progressEngine{}
 	p.primary.Store(3)
 	r := newPositionReplica(p, time.Hour)
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Millisecond)
 	defer cancel()
 	done := make(chan error, 1)
@@ -208,12 +225,18 @@ func TestWatchPositionSeesEveryPositionTheLoopReaches(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Error("the watch's channel did not close when ctx ended")
 	}
-	r.Close()
+	if err := r.Close(); err != nil {
+		t.Fatalf("r.Close: %v", err)
+	}
 }
 
 func TestWholeDatabaseReplicaRecordsNoPosition(t *testing.T) {
 	r := newLoopReplica(&fakeNative{}, time.Hour)
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	if err := r.RequestPull(bounded(t), 1); !errors.Is(err, ErrNoPosition) {
 		t.Errorf("RequestPull = %v, want ErrNoPosition", err)
 	}
@@ -229,7 +252,11 @@ func TestSetRoutesRequestsBySegment(t *testing.T) {
 	p := &progressEngine{}
 	p.primary.Store(7)
 	r := newPositionReplica(p, time.Hour)
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	s := NewSet()
 	if err := s.Add(r); err != nil {
 		t.Fatal(err)

@@ -33,7 +33,9 @@ func TestLocalGroupDatabasesCarryTheirKind(t *testing.T) {
 			t.Fatal(err)
 		}
 		h, err := filekind.Read(context.Background(), db)
-		m.Shutdown()
+		if err := m.Shutdown(); err != nil {
+			t.Fatalf("m.Shutdown: %v", err)
+		}
 		if err != nil || h != (filekind.Header{ApplicationID: filekind.TursoraftLocal.ApplicationID(), UserVersion: 1}) {
 			t.Fatalf("open %d: header = %+v, %v, want tursoraftLocal generation 1", open, h, err)
 		}
@@ -116,7 +118,12 @@ func TestEmptyManager(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan struct{})
-	go func() { m.Shutdown(); close(done) }()
+	go func() {
+		if err := m.Shutdown(); err != nil {
+			t.Errorf("m.Shutdown: %v", err)
+		}
+		close(done)
+	}()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):

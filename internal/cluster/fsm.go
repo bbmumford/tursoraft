@@ -155,7 +155,9 @@ func (f *fsm) Snapshot() (raft.FSMSnapshot, error) {
 
 // Restore implements raft.FSM.
 func (f *fsm) Restore(rc io.ReadCloser) error {
-	defer rc.Close()
+	// The snapshot is decoded whole below; closing its reader changes nothing
+	// Restore reports.
+	defer func() { _ = rc.Close() }()
 	var s snapshotV1
 	if err := json.NewDecoder(rc).Decode(&s); err != nil {
 		return err
@@ -200,7 +202,7 @@ type fsmSnapshot []byte
 
 func (s fsmSnapshot) Persist(sink raft.SnapshotSink) error {
 	if _, err := sink.Write(s); err != nil {
-		sink.Cancel()
+		_ = sink.Cancel() // the write's error is what Persist returns
 		return err
 	}
 	return sink.Close()

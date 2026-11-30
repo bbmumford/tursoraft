@@ -85,7 +85,9 @@ func TestOpenRefusesAReplicaLeftUnencrypted(t *testing.T) {
 	if r != nil {
 		var body string
 		qerr := r.DB().QueryRow("SELECT body FROM notes").Scan(&body)
-		r.Close()
+		if err := r.Close(); err != nil {
+			t.Fatalf("r.Close: %v", err)
+		}
 		t.Fatalf("Open served the unencrypted replica (read %q, %v), err = %v", body, qerr, err)
 	}
 	if !errors.Is(err, ErrPlaintextReplica) || !strings.Contains(err.Error(), "unencrypted SQLite header") {
@@ -132,7 +134,9 @@ func TestOpenRefusesAReplicaWhosePageOneIsUnencryptedInTheWAL(t *testing.T) {
 	})
 	r, err := Open(context.Background(), plaintextSpec(path))
 	if r != nil {
-		r.Close()
+		if err := r.Close(); err != nil {
+			t.Fatalf("r.Close: %v", err)
+		}
 		t.Fatalf("Open served a replica whose page 1 in the WAL is unencrypted, err = %v", err)
 	}
 	if !errors.Is(err, ErrPlaintextReplica) || !strings.Contains(err.Error(), "WAL") {
@@ -177,7 +181,9 @@ func TestOpenDeletesAReplicaWhosePageOneIsUnencryptedInTheWAL(t *testing.T) {
 			})
 			r, err := Open(context.Background(), plaintextSpec(path))
 			if r != nil {
-				r.Close()
+				if err := r.Close(); err != nil {
+					t.Fatalf("r.Close: %v", err)
+				}
 			}
 			if tc.deleted {
 				if len(left) != 0 {

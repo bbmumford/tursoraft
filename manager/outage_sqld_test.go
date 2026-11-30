@@ -110,7 +110,14 @@ func TestFencedJobPausesThroughAnOutage(t *testing.T) {
 	var procs []*proc
 	for _, id := range []string{"n1", "n2", "n3"} {
 		m, n := startNode(t, hub, id, "control", "orbtr-control", s.URL(), key, spec)
-		t.Cleanup(func() { m.Shutdown(); n.Close() })
+		t.Cleanup(func() {
+			if err := m.Shutdown(); err != nil {
+				t.Errorf("m.Shutdown: %v", err)
+			}
+			if err := n.Close(); err != nil {
+				t.Errorf("n.Close: %v", err)
+			}
+		})
 		procs = append(procs, &proc{id: id, m: m})
 	}
 	db0, _ := procs[0].m.Database("control", "orbtr-control")
@@ -118,7 +125,9 @@ func TestFencedJobPausesThroughAnOutage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range procs {
-		p.m.Sync(ctx)
+		if err := p.m.Sync(ctx); err != nil {
+			t.Fatalf("p.m.Sync: %v", err)
+		}
 		db, _ := p.m.Database("control", "orbtr-control")
 		p.w = &outageWriter{db: db, node: p.id, idle: make(chan struct{}), acked: map[uint64]int{}}
 		j, err := p.m.Job("control", "orbtr-control", "projector", p.w.run)
@@ -202,7 +211,11 @@ func TestFencedJobPausesThroughAnOutage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() {
+		if err := rows.Close(); err != nil {
+			t.Errorf("rows.Close: %v", err)
+		}
+	}()
 	got := map[string]int{}
 	var top int64
 	for rows.Next() {
@@ -245,7 +258,7 @@ func TestFencedJobPausesThroughAnOutage(t *testing.T) {
 	}
 	agrees := len(got) == len(want)
 	for key, c := range want {
-		if g := got[key]; g != c && !(key == inflight && g == c+1) {
+		if g := got[key]; g != c && (key != inflight || g != c+1) {
 			agrees = false
 		}
 	}

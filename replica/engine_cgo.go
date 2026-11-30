@@ -18,7 +18,7 @@ type engine struct{ *libsql.Connector }
 // Sync pulls once. go-libsql marks Connector.Sync deprecated in favour of a
 // different engine; it is the embedded-replica pull this package is built on.
 func (e engine) Sync() (uint64, error) {
-	rep, err := e.Connector.Sync()
+	rep, err := e.Connector.Sync() //nolint:staticcheck // the embedded-replica pull this package is built on
 	if err != nil {
 		return 0, err
 	}

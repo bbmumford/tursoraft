@@ -37,7 +37,11 @@ func openSpec(t *testing.T, cfg replica.Config) (*replica.Replica, error) {
 	}
 	r, err := replica.Open(context.Background(), cfg)
 	if err == nil {
-		t.Cleanup(func() { r.Close() })
+		t.Cleanup(func() {
+			if err := r.Close(); err != nil {
+				t.Errorf("r.Close: %v", err)
+			}
+		})
 	}
 	return r, err
 }
@@ -112,7 +116,9 @@ func TestReadOnlyReplicaReadsAndRefusesWrites(t *testing.T) {
 	}
 	if tx, err := r.DB().BeginTx(ctx, nil); !errors.Is(err, libsql.ErrReadOnlyReplica) {
 		if tx != nil {
-			tx.Rollback()
+			if err := tx.Rollback(); err != nil {
+				t.Fatalf("tx.Rollback: %v", err)
+			}
 		}
 		t.Errorf("BeginTx that can write: err = %v, want ErrReadOnlyReplica", err)
 	}
@@ -120,7 +126,9 @@ func TestReadOnlyReplicaReadsAndRefusesWrites(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read-only BeginTx: %v", err)
 	}
-	tx.Rollback()
+	if err := tx.Rollback(); err != nil {
+		t.Fatalf("tx.Rollback: %v", err)
+	}
 
 	if _, err := w.DB().Exec("INSERT INTO notes (body) VALUES ('second')"); err != nil {
 		t.Fatal(err)

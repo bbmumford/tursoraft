@@ -28,7 +28,11 @@ func open(t *testing.T, path string, k []byte) *sql.DB {
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("db.Close: %v", err)
+		}
+	})
 	return db
 }
 
@@ -64,7 +68,9 @@ func TestForeignKeysOnEveryPooledConnection(t *testing.T) {
 		}
 	}
 	for _, c := range conns {
-		c.Close()
+		if err := c.Close(); err != nil {
+			t.Fatalf("c.Close: %v", err)
+		}
 	}
 }
 
@@ -75,7 +81,9 @@ func TestLocalFileIsEncrypted(t *testing.T) {
 	if _, err := db.Exec("CREATE TABLE marker_table(note TEXT); INSERT INTO marker_table VALUES ('marker-row-text')"); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close: %v", err)
+	}
 	for _, suffix := range []string{"", "-wal"} {
 		raw, err := os.ReadFile(path + suffix)
 		if err != nil || len(raw) == 0 {
@@ -99,9 +107,13 @@ func TestWrongKeyFailsAtOpen(t *testing.T) {
 	if _, err := db.Exec("CREATE TABLE t(x INTEGER)"); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close: %v", err)
+	}
 	if db2, err := localdb.Open(context.Background(), path, key(t)); err == nil {
-		db2.Close()
+		if err := db2.Close(); err != nil {
+			t.Fatalf("db2.Close: %v", err)
+		}
 		t.Fatal("a file opened under another key")
 	}
 }
@@ -115,7 +127,9 @@ func TestEncryptionNeedsTheExperimentalFlag(t *testing.T) {
 	if _, err := db.Exec("CREATE TABLE t(x INTEGER)"); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close: %v", err)
+	}
 	if !strings.Contains(localdb.DSN(path, k), "encryption") {
 		t.Fatal("DSN does not name the encryption feature")
 	}
@@ -123,7 +137,11 @@ func TestEncryptionNeedsTheExperimentalFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer raw.Close()
+	defer func() {
+		if err := raw.Close(); err != nil {
+			t.Errorf("raw.Close: %v", err)
+		}
+	}()
 	var n int
 	if err := raw.QueryRow("SELECT count(*) FROM t").Scan(&n); err == nil {
 		t.Error("a keyed open without the encryption feature read the file")
@@ -143,7 +161,9 @@ func TestPlaintextFileIsRefusedAndKept(t *testing.T) {
 	if _, err := plain.Exec("CREATE TABLE keep(x INTEGER); INSERT INTO keep VALUES (1)"); err != nil {
 		t.Fatal(err)
 	}
-	plain.Close()
+	if err := plain.Close(); err != nil {
+		t.Fatalf("plain.Close: %v", err)
+	}
 	if ok, _ := localdb.IsPlaintext(path); !ok {
 		t.Fatal("setup: the file is not plaintext")
 	}

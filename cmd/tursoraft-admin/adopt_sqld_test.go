@@ -26,7 +26,11 @@ func TestFenceAdoptOnAPrimary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	ctx := context.Background()
 	noop := func(*sql.Tx) error { return nil }
 	if err := (fence.Fence{Cluster: "lost", Job: "projector", Epoch: 812}).Tx(ctx, r.DB(), noop); err != nil {

@@ -31,7 +31,11 @@ func TestRequestPullReturnsAtThePosition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.Close()
+	defer func() {
+		if err := w.Close(); err != nil {
+			t.Errorf("w.Close: %v", err)
+		}
+	}()
 	for _, q := range []string{
 		"CREATE TABLE replicaScope (scopeDigest BLOB PRIMARY KEY CHECK (length(scopeDigest) = 32), partitionId TEXT NOT NULL) STRICT",
 		"CREATE TABLE replicaProgress (scopeDigest BLOB PRIMARY KEY CHECK (length(scopeDigest) = 32), sourceCursor INTEGER NOT NULL DEFAULT 0, syncedToMs INTEGER NOT NULL DEFAULT 0, projectedAtMs INTEGER NOT NULL DEFAULT 0) STRICT",
@@ -75,7 +79,11 @@ func TestRequestPullReturnsAtThePosition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	set := replica.NewSet()
 	if err := set.Add(r); err != nil {
 		t.Fatal(err)

@@ -32,12 +32,16 @@ func TestOpenFileStampsANewFileOnceAndRefusesAnotherKind(t *testing.T) {
 	if _, err := db.Exec("CREATE TABLE t (k INTEGER PRIMARY KEY); INSERT INTO t VALUES (1)"); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close: %v", err)
+	}
 	db, err = localdb.OpenFile(ctx, path, k, local)
 	if err != nil {
 		t.Fatalf("reopening under its own kind: %v", err)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close: %v", err)
+	}
 	if db, err := localdb.OpenFile(ctx, path, k, policypool.Identity{Kind: filekind.Lad, Generation: 1}); db != nil || !errors.Is(err, policypool.ErrFileIdentity) || !errors.Is(err, filekind.ErrWrongKind) {
 		t.Fatalf("OpenFile under another kind = %v, %v, want ErrFileIdentity and ErrWrongKind", db, err)
 	}
@@ -59,7 +63,9 @@ func TestOpenFileRefusesAnUnstampedFileThatHoldsRows(t *testing.T) {
 	if _, err := db.Exec("CREATE TABLE t (k INTEGER PRIMARY KEY); INSERT INTO t VALUES (1)"); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close: %v", err)
+	}
 	if db, err := localdb.OpenFile(ctx, path, k, policypool.Identity{Kind: filekind.TursoraftLocal, Generation: 1}); db != nil || !errors.Is(err, policypool.ErrFileIdentity) || !errors.Is(err, filekind.ErrUnstamped) {
 		t.Fatalf("OpenFile of an unstamped file with rows = %v, %v, want ErrFileIdentity and ErrUnstamped", db, err)
 	}

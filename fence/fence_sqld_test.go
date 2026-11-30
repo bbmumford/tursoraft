@@ -31,14 +31,20 @@ func replicas(t *testing.T) (a, b *replica.Replica) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { r.Close() })
+		t.Cleanup(func() {
+			if err := r.Close(); err != nil {
+				t.Errorf("r.Close: %v", err)
+			}
+		})
 		return r
 	}
 	a, b = open("a.db"), open("b.db")
 	if _, err := a.DB().Exec("CREATE TABLE writes(seq INTEGER PRIMARY KEY AUTOINCREMENT, epoch INTEGER NOT NULL)"); err != nil {
 		t.Fatal(err)
 	}
-	b.Sync(context.Background())
+	if err := b.Sync(context.Background()); err != nil {
+		t.Fatalf("b.Sync: %v", err)
+	}
 	if s.AtLeast(0, 24) {
 		return a, b
 	}
@@ -50,7 +56,14 @@ func replicas(t *testing.T) (a, b *replica.Replica) {
 // ordered by the primary, so the stale epochs are refused.
 func TestFenceOrdersEpochsAcrossReplicas(t *testing.T) {
 	a, b := replicas(t)
-	sync := func() { a.Sync(context.Background()); b.Sync(context.Background()) }
+	sync := func() {
+		if err := a.Sync(context.Background()); err != nil {
+			t.Errorf("a.Sync: %v", err)
+		}
+		if err := b.Sync(context.Background()); err != nil {
+			t.Errorf("b.Sync: %v", err)
+		}
+	}
 	if got := sequence(t, a.DB(), b.DB(), a.DB(), sync); !equal(got, []int64{5, 7, 7}) {
 		t.Errorf("accepted epochs %v, want [5 7 7]", got)
 	}
@@ -84,17 +97,25 @@ func TestConcurrentHoldersNeverInterleave(t *testing.T) {
 	for err := range errs {
 		t.Fatalf("a fenced write failed other than by the fence: %v", err)
 	}
-	a.Sync(ctx)
+	if err := a.Sync(ctx); err != nil {
+		t.Fatalf("a.Sync: %v", err)
+	}
 	rows, err := a.DB().Query("SELECT epoch FROM writes ORDER BY seq")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() {
+		if err := rows.Close(); err != nil {
+			t.Errorf("rows.Close: %v", err)
+		}
+	}()
 	var last int64
 	var n7 int
 	for rows.Next() {
 		var e int64
-		rows.Scan(&e)
+		if err := rows.Scan(&e); err != nil {
+			t.Fatalf("rows.Scan: %v", err)
+		}
 		if e < last {
 			t.Fatalf("epoch %d written after epoch %d", e, last)
 		}

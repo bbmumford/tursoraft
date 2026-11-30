@@ -186,7 +186,7 @@ func (c *Cluster) removeAbsent(conf raft.Configuration, live map[string]member) 
 	}
 	c.mu.Unlock()
 	for _, s := range gone {
-		if s.Suffrage == raft.Voter && !(c.replacementLive(conf, live) && c.quorumWithout(conf, live, string(s.ID))) {
+		if s.Suffrage == raft.Voter && (!c.replacementLive(conf, live) || !c.quorumWithout(conf, live, string(s.ID))) {
 			continue
 		}
 		if err := c.raft.RemoveServer(s.ID, 0, c.t.Apply).Error(); err != nil {

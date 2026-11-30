@@ -20,7 +20,11 @@ func localDB(t *testing.T) *sql.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("db.Close: %v", err)
+		}
+	})
 	if _, err := db.Exec("CREATE TABLE writes(seq INTEGER PRIMARY KEY AUTOINCREMENT, epoch INTEGER NOT NULL)"); err != nil {
 		t.Fatal(err)
 	}
@@ -63,11 +67,17 @@ func sequence(t *testing.T, dbA, dbB, read *sql.DB, sync func()) []int64 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() {
+		if err := rows.Close(); err != nil {
+			t.Errorf("rows.Close: %v", err)
+		}
+	}()
 	var got []int64
 	for rows.Next() {
 		var e int64
-		rows.Scan(&e)
+		if err := rows.Scan(&e); err != nil {
+			t.Fatalf("rows.Scan: %v", err)
+		}
 		got = append(got, e)
 	}
 	return got

@@ -27,7 +27,11 @@ func TestRequestPullWithNoDeadlineIsBounded(t *testing.T) {
 		lastPull: time.Now(),
 	}
 	go r.loop()
-	t.Cleanup(func() { r.Close() })
+	t.Cleanup(func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	})
 	answer := make(chan error, 1)
 	go func() { answer <- r.RequestPull(context.Background(), 100) }()
 	select {

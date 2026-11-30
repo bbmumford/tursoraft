@@ -119,7 +119,7 @@ func open(ctx context.Context, path, dsn string, identity *policypool.Identity) 
 	}
 	var n int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema").Scan(&n); err != nil {
-		db.Close()
+		_ = db.Close() // the read's error is what Open returns
 		return nil, fmt.Errorf("tursoraft/localdb: read the schema of %s: %w", path, err)
 	}
 	return db, nil
@@ -155,7 +155,7 @@ func IsPlaintext(path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // opened only to read its header
 	head := make([]byte, len(sqliteHeader))
 	if _, err := io.ReadFull(f, head); err != nil {
 		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {

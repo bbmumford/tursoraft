@@ -22,7 +22,11 @@ func TestReplicaOpensWithoutCgo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	var n int
 	if err := r.DB().QueryRow("SELECT count(*) FROM t").Scan(&n); err != nil || n != 2*httpSyncRows {
 		t.Fatalf("the replica holds %d rows, %v, want %d", n, err, 2*httpSyncRows)

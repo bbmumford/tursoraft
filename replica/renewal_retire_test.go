@@ -60,12 +60,20 @@ func TestRenewalRetiresTheOldConnectionsBeforeClosingTheEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { r.Close() })
+	t.Cleanup(func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	})
 	held, err := r.DB().Conn(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer held.Close()
+	defer func() {
+		if err := held.Close(); err != nil {
+			t.Errorf("held.Close: %v", err)
+		}
+	}()
 	var first *engineConn
 	if err := held.Raw(func(dc any) error { first = dc.(*engineConn); return nil }); err != nil {
 		t.Fatal(err)

@@ -37,7 +37,11 @@ func openReplica(t *testing.T, s *sqldtest.Server, path string, key []byte) *rep
 	if err != nil {
 		t.Fatalf("open replica %s: %v", path, err)
 	}
-	t.Cleanup(func() { r.Close() })
+	t.Cleanup(func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	})
 	return r
 }
 
@@ -115,12 +119,16 @@ func TestPlaintextReplicaIsReplaced(t *testing.T) {
 	if _, err := plain.Exec("CREATE TABLE stale(x INTEGER)"); err != nil {
 		t.Fatal(err)
 	}
-	plain.Close()
+	if err := plain.Close(); err != nil {
+		t.Fatalf("plain.Close: %v", err)
+	}
 	if ok, _ := localdb.IsPlaintext(path); !ok {
 		t.Fatal("setup: the file is not plaintext")
 	}
 	for _, suffix := range []string{"-client_wal_index", "-info"} {
-		os.WriteFile(path+suffix, []byte("stale"), 0o600)
+		if err := os.WriteFile(path+suffix, []byte("stale"), 0o600); err != nil {
+			t.Fatalf("os.WriteFile: %v", err)
+		}
 	}
 
 	r := openReplica(t, s, path, newKey(t))
@@ -168,14 +176,18 @@ func TestWrongKeyFailsAtOpen(t *testing.T) {
 	if _, err := r.DB().Exec("CREATE TABLE t(x INTEGER)"); err != nil {
 		t.Fatal(err)
 	}
-	r.Sync(context.Background())
+	if err := r.Sync(context.Background()); err != nil {
+		t.Fatalf("r.Sync: %v", err)
+	}
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()
 	r2, err := replica.Open(context.Background(), replica.Config{Path: path, URL: s.URL(), Mode: replica.ReadWrite, Credentials: replica.StaticCredential("test"), Key: newKey(t), OpenTimeout: 30 * time.Second})
 	if err == nil {
-		r2.Close()
+		if err := r2.Close(); err != nil {
+			t.Fatalf("r2.Close: %v", err)
+		}
 		t.Fatal("a replica opened under another key")
 	}
 	if took := time.Since(start); took > 10*time.Second {
@@ -294,7 +306,9 @@ func TestOutageServesReads(t *testing.T) {
 			c, err := db.Conn(ctx)
 			if err != nil {
 				for _, held := range conns[:i] {
-					held.Close()
+					if err := held.Close(); err != nil {
+						t.Errorf("held.Close: %v", err)
+					}
 				}
 				t.Fatalf("connection %d of %d: %v", i+1, len(conns), err)
 			}
@@ -304,7 +318,9 @@ func TestOutageServesReads(t *testing.T) {
 	}
 	release := func(conns []*sql.Conn) {
 		for _, c := range conns {
-			c.Close()
+			if err := c.Close(); err != nil {
+				t.Errorf("c.Close: %v", err)
+			}
 		}
 	}
 	release(hold())

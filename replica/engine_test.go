@@ -70,7 +70,9 @@ func TestConnectWaitsOutALockedDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Connect after three locked refusals: %v", err)
 	}
-	conn.Close()
+	if err := conn.Close(); err != nil {
+		t.Fatalf("conn.Close: %v", err)
+	}
 	if n := e.calls.Load(); n != 4 {
 		t.Errorf("the engine was asked %d times, want 4", n)
 	}

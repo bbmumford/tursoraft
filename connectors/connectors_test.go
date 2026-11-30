@@ -23,7 +23,9 @@ func TestAnEmptyKeyIsRefused(t *testing.T) {
 	for _, primary := range []string{"", "http://127.0.0.1:1"} {
 		h, err := MakeConnector(filepath.Join(dir, "lad.db"), primary, "", "")
 		if err == nil {
-			h.Close()
+			if err := h.Close(); err != nil {
+				t.Fatalf("h.Close: %v", err)
+			}
 			t.Fatalf("primary %q: an empty key opened a database", primary)
 		}
 		if !errors.Is(err, ErrNoKey) {
@@ -55,7 +57,9 @@ func TestKeyedLocalFileIsEncrypted(t *testing.T) {
 	if err := h.Database().QueryRow("PRAGMA foreign_keys").Scan(&fk); err != nil || fk != 1 {
 		t.Errorf("foreign_keys = %d, %v", fk, err)
 	}
-	h.Close()
+	if err := h.Close(); err != nil {
+		t.Fatalf("h.Close: %v", err)
+	}
 	if plain, _ := localdb.IsPlaintext(path); plain {
 		t.Error("a keyed local file is plaintext")
 	}

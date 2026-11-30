@@ -24,7 +24,11 @@ func startScopePrimary(t *testing.T) (*sqldtest.Server, *sqldtest.Signer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("db.Close: %v", err)
+		}
+	}()
 	for _, q := range []string{
 		fmt.Sprintf("PRAGMA application_id = %d", filekind.ScopeReplica.ApplicationID()),
 		"PRAGMA user_version = 1",

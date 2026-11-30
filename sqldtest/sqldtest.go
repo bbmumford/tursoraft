@@ -243,7 +243,9 @@ func startFrom(t testing.TB, args []string, seed string) *Server {
 		t.Fatal(err)
 	}
 	addr := l.Addr().String()
-	l.Close()
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
 	s := &Server{t: t, bin: bin, dir: t.TempDir(), addr: addr, args: args}
 	if seed != "" {
 		data, err := os.ReadFile(seed)
@@ -275,16 +277,18 @@ func (s *Server) start() {
 	cmd := exec.Command(s.bin, append([]string{"--no-welcome", "--db-path", filepath.Join(s.dir, "data.sqld"), "--http-listen-addr", s.addr}, s.args...)...)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	if err := cmd.Start(); err != nil {
-		logf.Close()
+		_ = logf.Close() // the start's error is what fails the test
 		s.t.Fatal(err)
 	}
 	exited := make(chan struct{})
 	s.mu.Lock()
 	s.cmd, s.exited = cmd, exited
 	s.mu.Unlock()
+	// The process ends by Stop's signal or by a fault the log records, so its
+	// exit status says nothing a test reads; the log file's close follows it.
 	go func() {
-		cmd.Wait()
-		logf.Close()
+		_ = cmd.Wait()
+		_ = logf.Close()
 		close(exited)
 	}()
 	deadline := time.Now().Add(20 * time.Second)
@@ -293,7 +297,7 @@ func (s *Server) start() {
 		resp, err := client.Get(s.URL() + "/version")
 		if err == nil {
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
-			resp.Body.Close()
+			_ = resp.Body.Close() // the probe read what it needs
 			if resp.StatusCode == http.StatusOK {
 				s.Version = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(body)), "sqld"))
 				if f := strings.Fields(s.Version); len(f) > 0 {
@@ -319,11 +323,13 @@ func (s *Server) Stop() {
 	if cmd == nil {
 		return
 	}
-	cmd.Process.Signal(syscall.SIGTERM)
+	// A process that has already exited refuses the signal and the kill;
+	// exited is closed either way once Wait returns.
+	_ = cmd.Process.Signal(syscall.SIGTERM)
 	select {
 	case <-exited:
 	case <-time.After(5 * time.Second):
-		cmd.Process.Kill()
+		_ = cmd.Process.Kill()
 		<-exited
 	}
 }

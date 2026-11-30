@@ -34,7 +34,11 @@ func exercise(t *testing.T, a, b mesh.Mesh, isolate func()) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() {
+		if err := ln.Close(); err != nil {
+			t.Errorf("ln.Close: %v", err)
+		}
+	}()
 	got := make(chan mesh.Conn, 1)
 	go func() {
 		c, err := ln.Accept()
@@ -46,15 +50,30 @@ func exercise(t *testing.T, a, b mesh.Mesh, isolate func()) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() {
+		if err := c.Close(); err != nil {
+			t.Errorf("c.Close: %v", err)
+		}
+	}()
 	// The in-memory mesh's streams are synchronous pipes: a write returns
 	// once the far side has read it.
-	go io.WriteString(c, "ping")
+	wrote := make(chan error, 1)
+	go func() {
+		_, err := io.WriteString(c, "ping")
+		wrote <- err
+	}()
 	far := <-got
-	defer far.Close()
+	defer func() {
+		if err := far.Close(); err != nil {
+			t.Errorf("far.Close: %v", err)
+		}
+	}()
 	buf := make([]byte, 4)
 	if _, err := io.ReadFull(far, buf); err != nil || string(buf) != "ping" {
 		t.Fatalf("read %q %v", buf, err)
+	}
+	if err := <-wrote; err != nil {
+		t.Fatalf("write: %v", err)
 	}
 	if c.RemoteID() != b.LocalID() || far.RemoteID() != a.LocalID() {
 		t.Errorf("remote ids %q %q", c.RemoteID(), far.RemoteID())
@@ -62,11 +81,15 @@ func exercise(t *testing.T, a, b mesh.Mesh, isolate func()) {
 	// A stream to a key nobody listens on fails at the dial or at its first
 	// read, as it would over a network.
 	if c, err := a.Dial(context.Background(), b.LocalID(), "other"); err == nil {
-		c.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if err := c.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+			t.Fatalf("c.SetReadDeadline: %v", err)
+		}
 		if _, err := c.Read(make([]byte, 1)); err == nil {
 			t.Error("a stream to a key nobody listens on carried data")
 		}
-		c.Close()
+		if err := c.Close(); err != nil {
+			t.Fatalf("c.Close: %v", err)
+		}
 	}
 	if isolate != nil {
 		isolate()
@@ -82,8 +105,16 @@ func exercise(t *testing.T, a, b mesh.Mesh, isolate func()) {
 func TestMemoryMesh(t *testing.T) {
 	h := NewHub()
 	a, b := h.Node("a", "svc-a"), h.Node("b", "svc-b")
-	defer a.Close()
-	defer b.Close()
+	defer func() {
+		if err := a.Close(); err != nil {
+			t.Errorf("a.Close: %v", err)
+		}
+	}()
+	defer func() {
+		if err := b.Close(); err != nil {
+			t.Errorf("b.Close: %v", err)
+		}
+	}()
 	exercise(t, a, b, func() { h.Isolate("a") })
 }
 
@@ -92,8 +123,16 @@ func TestMemoryMesh(t *testing.T) {
 func TestEachIsolateMakesANewIsland(t *testing.T) {
 	h := NewHub()
 	a, b := h.Node("a", "svc-a"), h.Node("b", "svc-b")
-	defer a.Close()
-	defer b.Close()
+	defer func() {
+		if err := a.Close(); err != nil {
+			t.Errorf("a.Close: %v", err)
+		}
+	}()
+	defer func() {
+		if err := b.Close(); err != nil {
+			t.Errorf("b.Close: %v", err)
+		}
+	}()
 	if err := b.Publish("k", map[string]string{"role": "host"}); err != nil {
 		t.Fatal(err)
 	}
@@ -111,13 +150,19 @@ func TestLoopbackMesh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer a.Close()
+	defer func() {
+		if err := a.Close(); err != nil {
+			t.Errorf("a.Close: %v", err)
+		}
+	}()
 	b, err := NewLoopback(dir, "b", "svc-b")
 	if err != nil {
 		t.Fatal(err)
 	}
 	exercise(t, a, b, nil)
-	b.Close()
+	if err := b.Close(); err != nil {
+		t.Fatalf("b.Close: %v", err)
+	}
 	if _, err := os.Stat(dir + "/b.json"); !os.IsNotExist(err) {
 		t.Error("a closed member left its record")
 	}

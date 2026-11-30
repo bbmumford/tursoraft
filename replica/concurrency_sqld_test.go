@@ -30,7 +30,9 @@ func migrate(ctx context.Context, db *sql.DB, v int) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("begin: %w", err)
 	}
-	defer tx.Rollback()
+	// After Commit the rollback answers sql.ErrTxDone, and an early return
+	// carries its own error.
+	defer func() { _ = tx.Rollback() }()
 	var n int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM _ledger WHERE v = ?", v).Scan(&n); err != nil {
 		return false, fmt.Errorf("ledger read: %w", err)
@@ -61,7 +63,9 @@ func TestConcurrentMigrationsApplyOnce(t *testing.T) {
 	s.RequireConcurrentTransactions(t)
 	a, b := twoReplicas(t, s)
 	mustExec(t, a, "CREATE TABLE _ledger(v INTEGER PRIMARY KEY)")
-	b.Sync(context.Background())
+	if err := b.Sync(context.Background()); err != nil {
+		t.Fatalf("b.Sync: %v", err)
+	}
 
 	var mu sync.Mutex
 	applied, errs := 0, []error{}
@@ -90,7 +94,9 @@ func TestConcurrentMigrationsApplyOnce(t *testing.T) {
 	if applied != 20 {
 		t.Errorf("%d migrations applied, want 20", applied)
 	}
-	a.Sync(context.Background())
+	if err := a.Sync(context.Background()); err != nil {
+		t.Fatalf("a.Sync: %v", err)
+	}
 	if n := count(t, a, "_ledger"); n != 20 {
 		t.Errorf("ledger holds %d rows, want 20", n)
 	}
@@ -100,7 +106,9 @@ func counter(t *testing.T, a, b *replica.Replica) {
 	t.Helper()
 	mustExec(t, a, "CREATE TABLE c(id INTEGER PRIMARY KEY, v INTEGER NOT NULL)")
 	mustExec(t, a, "INSERT INTO c VALUES (1, 0)")
-	b.Sync(context.Background())
+	if err := b.Sync(context.Background()); err != nil {
+		t.Fatalf("b.Sync: %v", err)
+	}
 }
 
 func value(t *testing.T, r *replica.Replica) int {
@@ -164,7 +172,9 @@ func TestReadThenWriteInATransactionFromTwoReplicas(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		defer tx.Rollback()
+		// After Commit the rollback answers sql.ErrTxDone, and an early return
+		// carries its own error.
+		defer func() { _ = tx.Rollback() }()
 		var v int
 		if err := tx.QueryRow("SELECT v FROM c WHERE id = 1").Scan(&v); err != nil {
 			return err

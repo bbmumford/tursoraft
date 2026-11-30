@@ -64,7 +64,9 @@ func httpSyncPrimary(t *testing.T) string {
 		if err := rows.Err(); err != nil {
 			t.Fatalf("primary: %s: %v", q, err)
 		}
-		rows.Close()
+		if err := rows.Close(); err != nil {
+			t.Errorf("rows.Close: %v", err)
+		}
 	}
 	fill := func(marker string) {
 		q := fmt.Sprintf("WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < %d) "+
@@ -90,8 +92,12 @@ func httpSyncPrimary(t *testing.T) string {
 	if err != nil || len(wal) <= walHeaderSize || binary.BigEndian.Uint32(wal[8:12]) != httpSyncPageSize || (len(wal)-walHeaderSize)%frameSize != 0 {
 		t.Fatalf("primary WAL: %d bytes, %v", len(wal), err)
 	}
-	db.Close()
-	c.Close()
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close: %v", err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatalf("c.Close: %v", err)
+	}
 	frames := wal[walHeaderSize:]
 	count := len(frames) / frameSize
 
@@ -99,19 +105,27 @@ func httpSyncPrimary(t *testing.T) string {
 		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 		switch {
 		case r.Method == http.MethodGet && len(parts) == 1 && parts[0] == "info":
-			w.Write([]byte(`{"current_generation":1}`))
+			if _, err := w.Write([]byte(`{"current_generation":1}`)); err != nil {
+				t.Errorf("w.Write: %v", err)
+			}
 		case r.Method == http.MethodGet && len(parts) == 2 && parts[0] == "export" && parts[1] == "1":
-			w.Write(export)
+			if _, err := w.Write(export); err != nil {
+				t.Errorf("w.Write: %v", err)
+			}
 		case r.Method == http.MethodGet && len(parts) == 4 && parts[0] == "sync" && parts[1] == "1":
 			start, err1 := strconv.Atoi(parts[2])
 			end, err2 := strconv.Atoi(parts[3])
 			if err1 != nil || err2 != nil || start < 1 || start > count {
 				w.WriteHeader(http.StatusBadRequest)
-				w.Write([]byte(`{"generation":1}`))
+				if _, err := w.Write([]byte(`{"generation":1}`)); err != nil {
+					t.Errorf("w.Write: %v", err)
+				}
 				return
 			}
 			end = min(max(end, start+1), count+1)
-			w.Write(frames[(start-1)*frameSize : (end-1)*frameSize])
+			if _, err := w.Write(frames[(start-1)*frameSize : (end-1)*frameSize]); err != nil {
+				t.Errorf("w.Write: %v", err)
+			}
 		default:
 			http.NotFound(w, r)
 		}
@@ -236,7 +250,9 @@ func TestOpenServesAKeyedReplicaOnHTTPSync(t *testing.T) {
 			t.Fatalf("open %d of a keyed replica on the HTTP sync path: %v", open, err)
 		}
 		e, f := httpSyncCount(t, r.DB(), httpSyncExportMarker), httpSyncCount(t, r.DB(), httpSyncFrameMarker)
-		r.Close()
+		if err := r.Close(); err != nil {
+			t.Fatalf("r.Close: %v", err)
+		}
 		if e != httpSyncRows || f != httpSyncRows {
 			t.Fatalf("open %d: the replica reads %d exported and %d pulled rows, want %d each", open, e, f, httpSyncRows)
 		}
@@ -259,7 +275,9 @@ func TestReplicaRefusesPlaintextFileAfterOpen(t *testing.T) {
 	r, err := Open(context.Background(), httpSyncSpec(path, url, httpSyncKey(t)))
 	if r != nil {
 		n := httpSyncCount(t, r.DB(), httpSyncExportMarker)
-		r.Close()
+		if err := r.Close(); err != nil {
+			t.Fatalf("r.Close: %v", err)
+		}
 		t.Fatalf("Open served the unencrypted replica (%d rows read), err = %v", n, err)
 	}
 	if !errors.Is(err, ErrPlaintextReplica) || !strings.Contains(err.Error(), "unencrypted SQLite header") {
@@ -290,7 +308,9 @@ func TestTheNextOpenReplacesAPlaintextReplicaOnHTTPSync(t *testing.T) {
 	withKeylessEngine(t)
 	if r, err := Open(context.Background(), spec); !errors.Is(err, ErrPlaintextReplica) {
 		if r != nil {
-			r.Close()
+			if err := r.Close(); err != nil {
+				t.Fatalf("r.Close: %v", err)
+			}
 		}
 		t.Fatalf("setup: the keyless engine's replica: err = %v, want ErrPlaintextReplica", err)
 	}
@@ -304,7 +324,9 @@ func TestTheNextOpenReplacesAPlaintextReplicaOnHTTPSync(t *testing.T) {
 		t.Fatalf("the next Open: %v", err)
 	}
 	n := httpSyncCount(t, r.DB(), httpSyncFrameMarker)
-	r.Close()
+	if err := r.Close(); err != nil {
+		t.Fatalf("r.Close: %v", err)
+	}
 	if n != httpSyncRows {
 		t.Fatalf("the replaced replica reads %d rows, want %d", n, httpSyncRows)
 	}
@@ -328,7 +350,11 @@ func TestRenewalKeepsAKeyedReplicaOnHTTPSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 
 	deadline := time.Now().Add(30 * time.Second)
 	for r.gen.Load() < 2 {
@@ -368,7 +394,11 @@ func TestNewConnectionsOpenWhileTheLoopPullsOnHTTPSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	r.DB().SetMaxIdleConns(0)
 	failed := 0
 	var first error

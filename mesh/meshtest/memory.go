@@ -71,7 +71,9 @@ func (h *Hub) Isolate(ids ...string) {
 	for _, n := range h.nodes {
 		for c := range n.conns {
 			if !h.reachableLocked(n.id, c.remote) {
-				go c.Close()
+				// A stream across the cut closes off the hub's lock; one
+				// already closed answers with an error nothing here reads.
+				go func() { _ = c.Close() }()
 			}
 		}
 	}
@@ -194,8 +196,9 @@ func (n *Node) Dial(ctx context.Context, nodeID, key string) (mesh.Conn, error) 
 	case <-l.done:
 	case <-ctx.Done():
 	}
-	local.Close()
-	far.Close()
+	// The stream was never taken: both ends close, and Dial reports why.
+	_ = local.Close()
+	_ = far.Close()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -256,11 +259,13 @@ func (n *Node) Close() error {
 	}
 	h.notifyLocked()
 	h.mu.Unlock()
+	// Teardown is best effort: a stream or listener already closed answers its
+	// own Close with an error.
 	for _, l := range ls {
-		l.Close()
+		_ = l.Close()
 	}
 	for _, c := range cs {
-		c.Close()
+		_ = c.Close()
 	}
 	return nil
 }

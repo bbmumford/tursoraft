@@ -86,7 +86,7 @@ func NewManager(ctx context.Context, cfg ManagerConfig) (*Manager, error) {
 	}
 	for _, g := range cfg.Groups {
 		if err := m.openGroup(ctx, g); err != nil {
-			m.Shutdown()
+			_ = m.Shutdown() // the open's error is what NewManager returns
 			return nil, err
 		}
 	}
@@ -95,7 +95,7 @@ func NewManager(ctx context.Context, cfg ManagerConfig) (*Manager, error) {
 			continue
 		}
 		if err := m.startCluster(g); err != nil {
-			m.Shutdown()
+			_ = m.Shutdown() // the start's error is what NewManager returns
 			return nil, err
 		}
 	}

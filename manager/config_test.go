@@ -36,7 +36,11 @@ func validConfig(t *testing.T) ManagerConfig {
 	vol := t.TempDir()
 	hub := meshtest.NewHub()
 	n := hub.Node("n1", "node.orbtr.ai")
-	t.Cleanup(func() { n.Close() })
+	t.Cleanup(func() {
+		if err := n.Close(); err != nil {
+			t.Errorf("n.Close: %v", err)
+		}
+	})
 	return ManagerConfig{
 		Groups:     []GroupConfig{sharedGroup()},
 		RaftConfig: RaftConfig{LocalDir: filepath.Join(vol, "tursoraft")},
@@ -109,7 +113,11 @@ func TestAHostThatDoesNotVoteNeedsNoVolume(t *testing.T) {
 	cfg := validConfig(t)
 	hub := meshtest.NewHub()
 	api := hub.Node("api1", "api.orbtr.ai")
-	defer api.Close()
+	defer func() {
+		if err := api.Close(); err != nil {
+			t.Errorf("api.Close: %v", err)
+		}
+	}()
 	cfg.Mesh, cfg.VolumeDir = api, ""
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)

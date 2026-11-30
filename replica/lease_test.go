@@ -71,7 +71,11 @@ func TestOfflineReadEndsWithTheLease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { r.Close() })
+	t.Cleanup(func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	})
 	read := func() error {
 		_, err := r.DB().ExecContext(context.Background(), "SELECT 1")
 		return err

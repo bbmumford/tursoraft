@@ -59,7 +59,9 @@ func (r *Replica) renew() {
 	r.cred, r.renewAt = boundLease(next, fetched), renewalTime(next, fetched)
 	r.mu.Unlock()
 	if old != nil {
-		old.Close()
+		if err := old.Close(); err != nil {
+			r.log.Warn("tursoraft: closing the replica's retired engine failed", "path", r.cfg.Path, "err", err)
+		}
 	}
 	if err := r.openEngineAgain(next.Token); err != nil {
 		r.log.Warn("tursoraft: reopening the replica under its renewed grant failed; the next pull tries again", "path", r.cfg.Path, "err", err)
@@ -152,7 +154,7 @@ func (c currentConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	backoff := 2 * time.Millisecond
 	for {
 		conn, err := c.connectOnce(ctx)
-		if err == nil || !(databaseLocked(err) || errors.Is(err, errReopening)) || !time.Now().Before(deadline) {
+		if err == nil || (!databaseLocked(err) && !errors.Is(err, errReopening)) || !time.Now().Before(deadline) {
 			return conn, err
 		}
 		wait := time.NewTimer(min(backoff, time.Until(deadline)))
@@ -283,5 +285,7 @@ func (c *engineConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver
 	if b, ok := c.Conn.(driver.ConnBeginTx); ok {
 		return b.BeginTx(ctx, opts)
 	}
-	return c.Conn.Begin()
+	// A driver.Conn without ConnBeginTx offers only Begin, the call database/sql
+	// itself falls back to for such a connection.
+	return c.Conn.Begin() //nolint:staticcheck // Begin is the only begin such a connection has
 }

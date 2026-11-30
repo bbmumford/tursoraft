@@ -37,12 +37,18 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	os.MkdirAll(filepath.Join(root, "mesh"), 0o700)
+	if err := os.MkdirAll(filepath.Join(root, "mesh"), 0o700); err != nil {
+		log.Fatal(err)
+	}
 	mesh, err := meshtest.NewLoopback(filepath.Join(root, "mesh"), *id, "node.orbtr.ai")
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer mesh.Close()
+	defer func() {
+		if err := mesh.Close(); err != nil {
+			log.Printf("mesh close: %v", err)
+		}
+	}()
 
 	vol := filepath.Join(root, *id)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -69,7 +75,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("open: %v", err)
 	}
-	defer mgr.Shutdown()
+	defer func() {
+		if err := mgr.Shutdown(); err != nil {
+			log.Printf("shutdown: %v", err)
+		}
+	}()
 
 	db, err := mgr.Database("control", "orbtr-control")
 	if err != nil {

@@ -29,7 +29,11 @@ func TestPolicyProofReachesThePrimary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	if _, err := r.DB().Exec("CREATE TABLE t(x INTEGER); INSERT INTO t VALUES (1)"); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +43,11 @@ func TestPolicyProofReachesThePrimary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			t.Errorf("conn.Close: %v", err)
+		}
+	}()
 
 	timed := func(q string, fn func() error) time.Duration {
 		start := time.Now()
@@ -80,7 +88,11 @@ func TestTheGuardHoldsForeignKeysOnAReplicaPool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Errorf("r.Close: %v", err)
+		}
+	}()
 	if _, err := r.DB().Exec("CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(id INTEGER PRIMARY KEY, p INTEGER NOT NULL REFERENCES p(id))"); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +111,11 @@ func TestTheGuardHoldsForeignKeysOnAReplicaPool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			t.Errorf("conn.Close: %v", err)
+		}
+	}()
 	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys=OFF"); err != nil {
 		t.Fatalf("a raw engine connection refused PRAGMA foreign_keys=OFF: %v", err)
 	}
