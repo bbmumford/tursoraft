@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0](https://github.com/bbmumford/tursoraft/compare/v0.1.0...v0.2.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* Manager.IsLeader is removed; register the work as a Job and gate it on Job.Held.
+
+### Miscellaneous Chores
+
+* tursoraft requires go-libsql v0.1.1, and the deprecated Manager.IsLeader goes ([3a61500](https://github.com/bbmumford/tursoraft/commit/3a6150010a41f1724dd7f63d2db00604a648866c))
+
 ## [0.1.0](https://github.com/bbmumford/tursoraft/compare/v0.0.6...v0.1.0) (2026-11-30)
 
 
