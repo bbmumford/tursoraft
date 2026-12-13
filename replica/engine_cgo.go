@@ -15,10 +15,10 @@ const Supported = true
 // engine adapts go-libsql's connector to native.
 type engine struct{ *libsql.Connector }
 
-// Sync pulls once. go-libsql marks Connector.Sync deprecated in favour of a
-// different engine; it is the embedded-replica pull this package is built on.
+// Sync pulls once from the primary and returns the frame number the replica
+// reached.
 func (e engine) Sync() (uint64, error) {
-	rep, err := e.Connector.Sync() //nolint:staticcheck // the embedded-replica pull this package is built on
+	rep, err := e.Connector.Sync()
 	if err != nil {
 		return 0, err
 	}

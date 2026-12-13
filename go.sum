@@ -11,8 +11,8 @@ github.com/armon/go-metrics v0.4.1 h1:hR91U9KYmb6bLBYLQjyM+3j+rcd/UhE+G78SFnF8gJ
 github.com/armon/go-metrics v0.4.1/go.mod h1:E6amYzXo6aW1tqzoZGT755KkbgrJsSdpwZ+3JqfkOG4=
 github.com/bbmumford/filekind v0.2.0 h1:Yg74CIFNVwdUalKPheg9ooXQpeo+xosmiG9nYYfL6hQ=
 github.com/bbmumford/filekind v0.2.0/go.mod h1:2UQYgrp85x+t5Fc3BO+BABCt89OGjgYb+f+i8ihQ3H0=
-github.com/bbmumford/go-libsql v0.1.0 h1:pfsRywUu6umDetdgAYSjqUqU6xSRcVC7h/ELsmDqSlo=
-github.com/bbmumford/go-libsql v0.1.0/go.mod h1:RDAJzGYyD1luaQR/KrSKEbYwKzo+HIA+M0uyGBpLZ2Y=
+github.com/bbmumford/go-libsql v0.1.1 h1:UfwnOVnApng+TGLzdHuShEf0g+ycaPbTu8mdC+CaRe8=
+github.com/bbmumford/go-libsql v0.1.1/go.mod h1:RDAJzGYyD1luaQR/KrSKEbYwKzo+HIA+M0uyGBpLZ2Y=
 github.com/bbmumford/policypool v0.2.0 h1:sMPaaF+bBc0QOKeS6Ar44dZM5iqQxJHYzzrYwTVuLZE=
 github.com/bbmumford/policypool v0.2.0/go.mod h1:rAX74VufX6G+LDvAo9ac9RpbiLWKZyiCjcSo4/K6S0o=
 github.com/beorn7/perks v0.0.0-20180321164747-3a771d992973/go.mod h1:Dwedo/Wpr24TaqPxmxbtue+5NUziq4I4S80YR8gNf3Q=

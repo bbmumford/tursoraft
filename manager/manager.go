@@ -54,8 +54,6 @@ type Manager struct {
 	dbs      map[string]*holding         // "<group>/<db>"
 	order    []*holding                  // in declaration order
 	clusters map[string]*cluster.Cluster // "<group>/<db>"
-	declared bool                        // some group declares a raft block
-	first    *cluster.Cluster            // this process's seat in the first declared cluster, for IsLeader
 
 	mu       sync.Mutex
 	closed   bool
@@ -151,8 +149,6 @@ func (m *Manager) openGroup(ctx context.Context, g GroupConfig) error {
 }
 
 func (m *Manager) startCluster(g GroupConfig) error {
-	first := !m.declared
-	m.declared = true
 	keys, err := g.keys()
 	if err != nil {
 		return err
@@ -178,9 +174,6 @@ func (m *Manager) startCluster(g GroupConfig) error {
 	}
 	m.mu.Lock()
 	m.clusters[dbKey(g.GroupName, db)] = c
-	if first {
-		m.first = c
-	}
 	m.mu.Unlock()
 	return nil
 }

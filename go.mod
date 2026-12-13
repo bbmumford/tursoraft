@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/bbmumford/filekind v0.2.0
-	github.com/bbmumford/go-libsql v0.1.0
+	github.com/bbmumford/go-libsql v0.1.1
 	github.com/bbmumford/policypool v0.2.0
 	github.com/hashicorp/go-hclog v1.6.2
 	github.com/hashicorp/raft v1.7.3

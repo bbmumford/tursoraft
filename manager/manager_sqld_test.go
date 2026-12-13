@@ -126,8 +126,7 @@ func fencedWriter(db *sql.DB, node string) JobFunc {
 }
 
 // Three node managers share one control database and its cluster: exactly
-// one runs the projector, IsLeader is true on that one only, and when its
-// process dies another takes the job over under a newer epoch with no write
+// one runs the projector, and when its process dies another takes the job over under a newer epoch with no write
 // of the old epoch after the new one's first.
 func TestJobsAcrossManagers(t *testing.T) {
 	s := sqldtest.Start(t)
@@ -199,9 +198,6 @@ func TestJobsAcrossManagers(t *testing.T) {
 	wait("one holder", func() bool { return holder() != nil })
 	first := holder()
 	for _, p := range procs {
-		if p.m.IsLeader() != (p == first) {
-			t.Errorf("%s: IsLeader %v, holds the job %v", p.id, p.m.IsLeader(), p == first)
-		}
 		if l, err := p.m.Leader("control", "orbtr-control"); err != nil || l == "" {
 			t.Errorf("%s: Leader %q %v", p.id, l, err)
 		}
@@ -354,9 +350,8 @@ func TestMeshKeyIsTheKeyTheClusterRunsUnder(t *testing.T) {
 }
 
 // A process whose service neither votes nor hosts a job holds the database
-// but has no seat: it can register no job, and IsLeader, which reports held
-// jobs of the first declared cluster, is false.
-func TestIsLeaderWithoutASeat(t *testing.T) {
+// but has no seat: it can register no job.
+func TestAProcessWithoutASeatRegistersNoJob(t *testing.T) {
 	s := sqldtest.Start(t)
 	hub := meshtest.NewHub()
 	n := hub.Node("app1", "app.orbtr.ai")
@@ -383,9 +378,6 @@ func TestIsLeaderWithoutASeat(t *testing.T) {
 			t.Errorf("m.Shutdown: %v", err)
 		}
 	}()
-	if m.IsLeader() {
-		t.Error("IsLeader is true on a process with no seat in the declared cluster")
-	}
 	if _, err := m.Job("control", "orbtr-control", "projector", func(context.Context, fence.Fence) error { return nil }); err == nil {
 		t.Error("a process with no seat registered a job")
 	}

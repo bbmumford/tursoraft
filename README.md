@@ -29,7 +29,7 @@ boot.
 
 | Package | What it is |
 |---|---|
-| `manager` | `NewManager`, `Database`, `Job`, `Leader`, `Sync`, `SyncOnMiss`, `SyncStats`, `Health`, `Shutdown`, and the deprecated `IsLeader` |
+| `manager` | `NewManager`, `Database`, `Job`, `Leader`, `Sync`, `SyncOnMiss`, `SyncStats`, `Health` and `Shutdown` |
 | `replica` | One encrypted embedded replica from its spec (`Config`: mode, credential source, scope, key): the token check, open with retry, plaintext checks before and after the open, the read-only pool, sync loop, stats (cgo, or cgo off on darwin and linux amd64/arm64 through go-libsql's shared library; a stub elsewhere) |
 | `localdb` | One encrypted tursogo file through policypool |
 | `fence` | `Fence.Tx`: epoch-fenced write transactions |

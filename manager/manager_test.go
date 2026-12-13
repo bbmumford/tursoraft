@@ -43,8 +43,7 @@ func TestLocalGroupDatabasesCarryTheirKind(t *testing.T) {
 }
 
 // A pureLocal group opens encrypted local files that work at once; they have
-// no replica to report on; with no raft block IsLeader is true; and Shutdown
-// leaves no goroutine behind.
+// no replica to report on; and Shutdown leaves no goroutine behind.
 func TestLocalGroupOpensAndShutsDownClean(t *testing.T) {
 	defer goleak.VerifyNone(t, goleak.IgnoreCurrent())
 	m, err := NewManager(context.Background(), ManagerConfig{
@@ -63,9 +62,6 @@ func TestLocalGroupOpensAndShutsDownClean(t *testing.T) {
 	}
 	if _, err := m.SyncStats(context.Background(), "mesh", "lad"); !errors.Is(err, database.ErrSyncStatsUnavailable) {
 		t.Errorf("SyncStats on a local file: got %v, want ErrSyncStatsUnavailable", err)
-	}
-	if !m.IsLeader() {
-		t.Error("IsLeader with no cluster declared must be true")
 	}
 	if _, err := m.Database("mesh", "other"); !errors.Is(err, ErrUnknownDatabase) {
 		t.Errorf("unknown database: got %v", err)
